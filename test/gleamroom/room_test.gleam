@@ -1795,3 +1795,234 @@ pub fn a_new_host_who_missed_host_assigned_gets_the_token_on_resume_test() {
     )
   assert id == bob
 }
+
+// --- #769: 正誤判定・得点・訂正 ------------------------------------------------
+
+/// 司会・Alice・Bob・Carol がいて、受付中。
+fn judging_room() -> #(
+  room.RoomState,
+  room.ParticipantId,
+  room.ParticipantId,
+  room.ParticipantId,
+  room.ParticipantId,
+) {
+  let #(state, host, alice) = hosted_room()
+  let bob = room.participant_id("bob")
+  let carol = room.participant_id("carol")
+  let #(state, _) = room.apply_command(state, room.Join(bob, "Bob"))
+  let #(state, _) = room.apply_command(state, room.Join(carol, "Carol"))
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  #(state, host, alice, bob, carol)
+}
+
+pub fn the_first_buzz_answers_and_a_correct_answer_scores_once_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  assert state.answerer == option.Some(alice)
+
+  let #(state, judged) =
+    room.apply_command(state, room.JudgeCorrect(host, 1, alice))
+  assert judged == room.Judged(1, alice, "Alice", room.Correct, room.Waiting, 8)
+  assert state.answerer == option.None
+  let results = room.full_snapshot(state, "i").results
+  assert room.score(results, alice) == 1
+  assert room.score(results, bob) == 0
+
+  // 二重クリック・再送は段階が変わっているので拒否され、二重に加点しない。
+  let #(same, again) =
+    room.apply_command(state, room.JudgeCorrect(host, 1, alice))
+  assert again == room.CommandRejected(room.InvalidPhase)
+  assert same == state
+}
+
+/// 回答者でない人・古い問題・司会でない人の判定は通らない。
+pub fn a_judgment_must_name_the_answerer_of_the_current_question_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+
+  let #(same, wrong) =
+    room.apply_command(state, room.JudgeCorrect(host, 1, bob))
+  assert wrong == room.CommandRejected(room.InvalidTarget)
+  assert same == state
+  let #(_, stale) = room.apply_command(state, room.JudgeCorrect(host, 0, alice))
+  assert stale == room.CommandRejected(room.StaleRound)
+  let #(_, forbidden) =
+    room.apply_command(state, room.JudgeCorrect(bob, 1, alice))
+  assert forbidden == room.CommandRejected(room.Forbidden)
+  // 受付中（まだ回答者がいない）には判定できない。
+  let #(open, _, _, _, _) = judging_room()
+  let #(_, early) =
+    room.apply_command(open, room.JudgeIncorrect(host, 1, alice))
+  assert early == room.CommandRejected(room.InvalidPhase)
+}
+
+/// 誤答した人はその問題でもう押せない。次の候補は押した順で、誰も残って
+/// いなければ受付に戻り、次に押した人が回答者になる。
+pub fn after_an_incorrect_answer_the_next_candidate_answers_test() {
+  let #(state, host, alice, bob, carol) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+
+  let #(state, judged) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  assert judged
+    == room.Judged(1, alice, "Alice", room.Incorrect, room.Locked, 8)
+  assert state.answerer == option.None
+  let #(_, again) = room.apply_command(state, room.Buzz(alice, 1))
+  assert again == room.BuzzRejected(alice, room.Excluded)
+  // 回答者がいない間は判定できない。
+  let #(_, none) = room.apply_command(state, room.JudgeCorrect(host, 1, bob))
+  assert none == room.CommandRejected(room.InvalidPhase)
+
+  let #(state, next) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert next == room.AnswererChanged(1, option.Some(bob), room.Locked, 9)
+  let #(state, _) = room.apply_command(state, room.JudgeIncorrect(host, 1, bob))
+  let #(state, empty) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert empty == room.AnswererChanged(1, option.None, room.Open, 11)
+
+  let #(state, buzzed) = room.apply_command(state, room.Buzz(carol, 1))
+  assert buzzed == room.BuzzAccepted(carol, "Carol", 3, 1, room.Locked, 12)
+  assert state.answerer == option.Some(carol)
+  let #(state, _) = room.apply_command(state, room.JudgeCorrect(host, 1, carol))
+  let results = room.full_snapshot(state, "i").results
+  assert list.map(results, fn(r) { #(r.participant_id, r.judgment) })
+    == [
+      #(alice, room.Incorrect),
+      #(bob, room.Incorrect),
+      #(carol, room.Correct),
+    ]
+
+  // 次の問題では誰でも押せる。
+  let #(state, _) = room.apply_command(state, room.NextQuestion(host, 1))
+  assert state.excluded == []
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 2))
+  let #(_, fresh) = room.apply_command(state, room.Buzz(alice, 2))
+  let assert room.BuzzAccepted(phase: room.Locked, ..) = fresh
+}
+
+/// 再受付は押順を消して受付に戻る。誤答した人は押せないまま。
+pub fn reopening_clears_the_queue_but_keeps_exclusions_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let #(locked, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let #(state, reopened) = room.apply_command(locked, room.Reopen(host, 1))
+  assert reopened == room.Reopened(1, 9)
+  assert state.phase == room.Open
+  assert room.buzz_snapshot(state) == []
+  let #(_, excluded) = room.apply_command(state, room.Buzz(alice, 1))
+  assert excluded == room.BuzzRejected(alice, room.Excluded)
+  // bob は押順が消えたので、もう一度押せて回答者になる。
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  assert state.answerer == option.Some(bob)
+  // 回答者がいる間は次の候補・再受付はできない。
+  let #(_, busy) = room.apply_command(state, room.Reopen(host, 1))
+  assert busy == room.CommandRejected(room.InvalidPhase)
+  let #(_, busy) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert busy == room.CommandRejected(room.InvalidPhase)
+}
+
+/// 退出した人は次の候補にならない（押順には残る）。
+pub fn the_next_candidate_skips_someone_who_left_test() {
+  let #(state, host, alice, bob, carol) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(carol, 1))
+  let #(state, _) = room.apply_command(state, room.Leave(bob))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let #(state, _) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert state.answerer == option.Some(carol)
+  assert list.length(room.buzz_snapshot(state)) == 3
+}
+
+/// 判定の訂正は差分を一度だけ反映する。同じ訂正の再送は拒否され、次の
+/// 問題へ進んだ後も前の問題を訂正できる。会が終わったら訂正できない。
+pub fn a_correction_applies_once_and_works_for_earlier_questions_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let #(state, _) = room.apply_command(state, room.NextQuestion(host, 1))
+
+  let #(state, corrected) =
+    room.apply_command(state, room.CorrectResult(host, 1, alice, room.Correct))
+  assert corrected == room.ResultCorrected(1, alice, room.Correct, 9)
+  assert room.score(room.full_snapshot(state, "i").results, alice) == 1
+  let #(same, again) =
+    room.apply_command(state, room.CorrectResult(host, 1, alice, room.Correct))
+  assert again == room.CommandRejected(room.Unchanged)
+  assert same == state
+
+  let #(_, unknown) =
+    room.apply_command(state, room.CorrectResult(host, 1, bob, room.Correct))
+  assert unknown == room.CommandRejected(room.InvalidTarget)
+  let #(_, forbidden) =
+    room.apply_command(state, room.CorrectResult(bob, 1, alice, room.Incorrect))
+  assert forbidden == room.CommandRejected(room.Forbidden)
+
+  let #(finished, _) = room.apply_command(state, room.EndSession(host))
+  let #(_, late) =
+    room.apply_command(
+      finished,
+      room.CorrectResult(host, 1, alice, room.Incorrect),
+    )
+  assert late == room.CommandRejected(room.SessionFinished)
+}
+
+/// 退出した人の得点は ParticipantId と判定時の名前で残り、同じ名前で
+/// 入り直した別人には移らない。
+pub fn a_score_stays_with_the_participant_who_left_test() {
+  let #(state, host, alice, _, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.JudgeCorrect(host, 1, alice))
+  let #(state, _) = room.apply_command(state, room.Leave(alice))
+  let alice_again = room.participant_id("alice-2")
+  let #(state, _) = room.apply_command(state, room.Join(alice_again, "Alice"))
+
+  let results = room.full_snapshot(state, "i").results
+  assert results == [room.JudgmentRecord(1, alice, "Alice", room.Correct)]
+  assert room.score(results, alice_again) == 0
+}
+
+/// 判定は会全体で上限まで。超えると session_full で拒否する。
+pub fn judgments_are_limited_per_session_test() {
+  let #(state, host, alice, _, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let filler = room.JudgmentRecord(1, alice, "Alice", room.Incorrect)
+  let full =
+    room.RoomState(..state, judgments: list.repeat(filler, room.max_judgments))
+  let #(same, rejected) =
+    room.apply_command(full, room.JudgeCorrect(host, 1, alice))
+  assert rejected == room.CommandRejected(room.SessionFull)
+  assert same == full
+}
+
+/// 会場表示からの判定は拒否される（actor の権限確認）。
+pub fn a_display_cannot_judge_test() {
+  let #(subject, host, host_session, _, _) = start_hosted()
+  let alice = room.participant_id("alice")
+  let alice_session = process.new_subject()
+  let _ = join_with_token(subject, alice, "Alice", alice_session)
+  let assert Ok(_) =
+    room.dispatch(subject, room.OpenAcceptance(host, 1), host_session)
+  let assert Ok(room.BuzzAccepted(..)) =
+    room.dispatch(subject, room.Buzz(alice, 1), alice_session)
+  let display = process.new_subject()
+  let assert Ok(room.Watching(_)) = room.watch(subject, display)
+  assert room.dispatch(subject, room.JudgeCorrect(host, 1, alice), display)
+    == Ok(room.CommandRejected(room.Forbidden))
+  assert room.dispatch(
+      subject,
+      room.JudgeCorrect(alice, 1, alice),
+      alice_session,
+    )
+    == Ok(room.CommandRejected(room.Forbidden))
+  let assert Ok(room.Judged(..)) =
+    room.dispatch(subject, room.JudgeCorrect(host, 1, alice), host_session)
+  assert process.receive(display, 100)
+    == Ok(room.Judged(1, alice, "Alice", room.Correct, room.Waiting, 5))
+}

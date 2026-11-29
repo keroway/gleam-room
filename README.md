@@ -167,19 +167,28 @@ the full MVP acceptance scenario from
    the order Bob, Alice, Carol. All clients and the display should show the
    identical ordering B → A → C and Bob as the answerer.
 5. Press buzz again from Bob. The ordering should not change or duplicate.
-6. The host presses 「次の問題へ」; the results clear everywhere and BUZZ is
-   disabled again until the next 「受付開始」.
-7. Close one player's tab. The others show that participant as （切断中）
+6. The host presses 「誤答」: Bob can no longer buzz in this question.
+   「次の候補へ」 makes Alice the answerer; 「正解」 gives her a point and the
+   ranking (得点) updates on every screen (#769). 「受付し直す」 instead
+   clears the order and opens again.
+7. The host presses 「次の問題へ」; the buzz order clears everywhere and BUZZ
+   is disabled again until the next 「受付開始」. Under 「問題ごとの結果」 the
+   host can correct an earlier judgment (「正解に訂正」/「誤答に訂正」).
+8. Close one player's tab. The others show that participant as （切断中）
    (disconnected); after 60 seconds without a return they see the
    participant leave.
-8. Reload a tab instead: it resumes as the same participant (same id, its
+9. Reload a tab instead: it resumes as the same participant (same id, its
    buzz kept) and the others see it reconnect, not a leave/join
    ([`docs/mvp.md`](docs/mvp.md#reconnect), #766). A newly opened tab joins
    as a new participant; the **Leave** button leaves for good.
-9. Reload the host's tab: it comes back as host (the saved host token goes
+10. Reload the host's tab: it comes back as host (the saved host token goes
    with the resume). Acceptance that was open while the host was away is
    closed (#768). 「司会を渡す」 hands the role to a connected player, whose
    page then shows the control panel.
+11. 「部屋を終了する」 (press twice). 「CSVで保存」 downloads the ranking and
+   「結果をコピー」 copies a text summary; both match the ranking on screen.
+   Results are not stored on the server, so save them before everyone
+   leaves.
 
 The invite URL and QR code use the host in the address bar, so a page opened
 at `localhost` invites to `localhost`, which a phone cannot reach. The server

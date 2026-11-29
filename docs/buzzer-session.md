@@ -108,7 +108,7 @@ an invite never receives one. The creator's browser keeps it in
 - Phase commands implemented here: `OpenAcceptance`, `CloseAcceptance`,
   `Skip`, `NextQuestion`, `TransferHost`, `EndSession`. Judging
   (`JudgeCorrect`/`JudgeIncorrect`/`NextCandidate`/`Reopen`/`CorrectResult`)
-  and scores are #769.
+  and scores followed in #769 (see "Judging and scores").
 
 ## Acceptance phases
 
@@ -129,8 +129,8 @@ an invite never receives one. The creator's browser keeps it in
 | Phase | Buzz | Host commands |
 |---|---|---|
 | `Waiting` | rejected `not_accepting` | `OpenAcceptance`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
-| `Open` | accepted, queued; the first one moves to `Locked` and becomes the answerer | `CloseAcceptance`, `Skip`, `NextQuestion`, `TransferHost`, `EndSession` |
-| `Locked` | accepted and queued (position assigned), does not change the answerer | `JudgeCorrect`, `JudgeIncorrect`, `Skip`, `NextQuestion`, `TransferHost`, `EndSession` |
+| `Open` | accepted, queued; the first one moves to `Locked` and becomes the answerer | `CloseAcceptance`, `Skip`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
+| `Locked` | accepted and queued (position assigned), does not change the answerer | with an answerer: `JudgeCorrect`, `JudgeIncorrect`; after an incorrect answer: `NextCandidate`, `Reopen`; always: `Skip`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
 | `Finished` | rejected `session_finished` | none except `Leave`; export stays available |
 
 Rules:
@@ -159,6 +159,47 @@ Rules:
   repeated correction is idempotent and never double-counts.
 - Winner and order are decided by the actor's processing order only. No
   client timestamp or latency compensation is used.
+
+## Judging and scores (#769)
+
+**Implemented** (#769). Wire details are in
+[`docs/mvp.md`](mvp.md#suggested-wire-protocol).
+
+- The actor keeps the current `answerer`, the participants `excluded` from
+  the current question, and every judgment of the session as
+  `(RoundId, ParticipantId, display name when judged, correct | incorrect)`.
+  Scores are not stored: a score is the number of `correct` judgments, so a
+  correction changes exactly that one record and can never double-count.
+- `JudgeCorrect`/`JudgeIncorrect` name the participant being judged and must
+  match the current answerer (`invalid_target`); the phase must be `Locked`
+  with an answerer (`invalid_phase`). A double click or a resend therefore
+  fails the second time, and an outdated screen cannot score whoever
+  answers next.
+- After `JudgeIncorrect` the phase stays `Locked` with no answerer; buzzes
+  are still queued. `NextCandidate` picks the first buzz in order whose
+  participant is neither excluded nor gone; with none it moves to `Open`,
+  and the next buzz becomes the answerer. `Reopen` clears the queue and
+  opens; excluded participants stay excluded (`excluded` on buzz).
+- `CorrectResult(round_id, participant_id, judgment)` changes a recorded
+  judgment of any question, current or earlier, in any phase before
+  `Finished`. It does not change phases or exclusions. A correction to the
+  judgment the record already has is rejected `unchanged`, so a resent
+  correction bumps no revision.
+- A participant who leaves or whose grace expires keeps their judgments
+  (and so their score) under their `ParticipantId` and the name at judgment
+  time. Someone joining again with the same name is a new participant and
+  starts at 0.
+- Ranking (computed by each screen from the same `results`): current
+  players plus everyone with a judgment, ordered by score, ties sharing a
+  rank (1, 2, 2, 4) and listed by name. The host is not ranked unless they
+  have judgments from before a transfer.
+- Export is client-side only. Host and players can download a CSV
+  (`順位,名前,得点,正解,誤答`, UTF-8 with BOM, CRLF, every cell quoted with
+  `"` doubled, and a leading `'` on a value starting with `=`, `+`, `-`,
+  `@`, tab or newline so spreadsheets do not run it as a formula) or copy
+  a text summary that also lists each question's judgments. The page says
+  that results are not stored on the server and disappear once everyone has
+  left or the server restarts.
 
 ## Revision and stale notifications (#765)
 
@@ -313,6 +354,7 @@ Display: no token, no grace. A disconnected display simply re-attaches
 | participants tracked per room instance (including departed) | 128 | #766: the oldest departed entries are dropped first, so joining is never blocked; bounds departed players kept for scores |
 | questions (`RoundId`) per session | 200 | `room.max_rounds` (#768); `NextQuestion` beyond it is rejected `session_full` |
 | buzz queue per question | 128 | existing `max_buzzes_per_round` |
+| judgments per session | 1000 | `room.max_judgments` (#769); a judgment beyond it is rejected `session_full`. Bounds the `results` every snapshot carries |
 | participant grace | 60 s | after the server sees the disconnect (detection itself takes up to 60 s, #764); `room.default_participant_grace_ms` (#766) |
 | empty-room grace | 60 s | from room start, for a room nobody joined; `room.default_empty_room_grace_ms` (#767) |
 | rooms | `MAX_ROOMS` | rooms in grace count against it |
@@ -347,5 +389,5 @@ generic session/permission framework.
 | `sync` request rate limit | must exist | done in #765: counts toward the normal 30-per-window limit; the client sends at most one until the next `state` |
 | QR generation library | local only, no external service | done in #767: in-page encoder, no dependency |
 | host / player / display screen layout | roles and permissions | done in #768: one page; the host sees a control panel and no BUZZ, players see BUZZ and a short how-to, `/r/<code>/display` shows phase, answerer and order in large type |
-| CSV columns and formula-injection escaping | client-side export only | #769 |
+| CSV columns and formula-injection escaping | client-side export only | done in #769: see "Judging and scores" |
 | deployment target | single BEAM node | #770 |

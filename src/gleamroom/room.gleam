@@ -76,6 +76,26 @@ pub type BuzzResult {
 /// event carries the revision it produced, so a client can order events and
 /// detect stale or missing ones without comparing contents (#765, ADR 0010).
 /// Rejected commands leave both unchanged.
+/// The host's verdict on an answer (#769). A correct answer scores 1 point,
+/// an incorrect one 0.
+pub type Judgment {
+  Correct
+  Incorrect
+}
+
+/// One judged answer (#769). `display_name` is the name when judged, so the
+/// result still reads correctly after the participant left. There is at most
+/// one record per `(round_id, participant_id)`: an excluded participant
+/// cannot buzz again in that question, and a correct answer closes it.
+pub type JudgmentRecord {
+  JudgmentRecord(
+    round_id: Int,
+    participant_id: ParticipantId,
+    display_name: String,
+    judgment: Judgment,
+  )
+}
+
 pub type RoomState {
   RoomState(
     participants: List(Participant),
@@ -83,6 +103,16 @@ pub type RoomState {
     round_id: Int,
     revision: Int,
     phase: Phase,
+    /// The participant whose answer the host is judging (#769). Set by the
+    /// buzz that locks the question or by `NextCandidate`; cleared by a
+    /// judgment and whenever the question stops (`Waiting`).
+    answerer: option.Option(ParticipantId),
+    /// Judged incorrect in the current question; they cannot buzz again in
+    /// it (#769). Cleared by `NextQuestion`.
+    excluded: List(ParticipantId),
+    /// Every judgment of the session, newest first (#769). Scores are
+    /// derived from it, never stored separately.
+    judgments: List(JudgmentRecord),
   )
 }
 
@@ -93,6 +123,9 @@ pub fn new_state() -> RoomState {
     round_id: 1,
     revision: 0,
     phase: Waiting,
+    answerer: option.None,
+    excluded: [],
+    judgments: [],
   )
 }
 
@@ -117,6 +150,28 @@ pub type RoomCommand {
   /// Starts the next question: a new `round_id`, an empty buzz queue,
   /// `Waiting`. Replaces the MVP's `ResetRound`, which anyone could send.
   NextQuestion(by: ParticipantId, round_id: Int)
+  /// Judges the current answerer (#769). `participant_id` must be the
+  /// answerer, so a click on an outdated screen cannot score someone else.
+  JudgeCorrect(by: ParticipantId, round_id: Int, participant_id: ParticipantId)
+  JudgeIncorrect(
+    by: ParticipantId,
+    round_id: Int,
+    participant_id: ParticipantId,
+  )
+  /// After an incorrect answer: the next non-excluded buzz in the queue
+  /// answers; with nobody left, acceptance reopens (#769).
+  NextCandidate(by: ParticipantId, round_id: Int)
+  /// After an incorrect answer: clear the queue and accept buzzes again.
+  /// Excluded participants stay excluded (#769).
+  Reopen(by: ParticipantId, round_id: Int)
+  /// Changes a recorded judgment of any question (#769). `round_id` names
+  /// the judged question, not the current one.
+  CorrectResult(
+    by: ParticipantId,
+    round_id: Int,
+    participant_id: ParticipantId,
+    judgment: Judgment,
+  )
   /// Gives the host role to a connected player; `by` becomes a player.
   TransferHost(by: ParticipantId, to: ParticipantId)
   EndSession(by: ParticipantId)
@@ -158,6 +213,8 @@ pub type BuzzRejectReason {
   BuzzSessionFinished
   /// The host does not buzz (#768).
   HostCannotBuzz
+  /// Judged incorrect in this question (#769).
+  Excluded
 }
 
 /// Why a host command (#768), or an internal transition, was not applied.
@@ -170,10 +227,16 @@ pub type CommandRejectReason {
   InvalidPhase
   /// The session has ended.
   SessionFinished
-  /// `NextQuestion` beyond `max_rounds`.
+  /// `NextQuestion` beyond `max_rounds`, or a judgment beyond
+  /// `max_judgments` (#769).
   SessionFull
-  /// `TransferHost` to someone who is not a connected player.
+  /// `TransferHost` to someone who is not a connected player; a judgment
+  /// of someone who is not the answerer; a correction of a result that does
+  /// not exist (#769).
   InvalidTarget
+  /// A correction to the judgment the result already has (#769). Rejected
+  /// so a resent correction changes nothing and bumps no revision.
+  Unchanged
   /// The command came from a connection that is not any participant's
   /// current connection, e.g. one replaced by a resume (#766).
   CommandNotJoined
@@ -203,6 +266,34 @@ pub type RoomEvent {
   PhaseChanged(phase: Phase, round_id: Int, revision: Int)
   /// The host role moved from `from` to `to` (#768).
   HostTransferred(from: ParticipantId, to: ParticipantId, revision: Int)
+  /// The answerer was judged (#769). `phase` is the phase after it:
+  /// `Waiting` after a correct answer, `Locked` with no answerer after an
+  /// incorrect one.
+  Judged(
+    round_id: Int,
+    participant_id: ParticipantId,
+    display_name: String,
+    judgment: Judgment,
+    phase: Phase,
+    revision: Int,
+  )
+  /// `NextCandidate` (#769): the new answerer and `Locked`, or no answerer
+  /// and `Open` when the queue had nobody left.
+  AnswererChanged(
+    round_id: Int,
+    answerer: option.Option(ParticipantId),
+    phase: Phase,
+    revision: Int,
+  )
+  /// `Reopen` (#769): the queue is cleared and the phase is `Open`.
+  Reopened(round_id: Int, revision: Int)
+  /// A recorded judgment changed (#769).
+  ResultCorrected(
+    round_id: Int,
+    participant_id: ParticipantId,
+    judgment: Judgment,
+    revision: Int,
+  )
   CommandRejected(reason: CommandRejectReason)
   ParticipantDisconnected(id: ParticipantId, revision: Int)
   ParticipantReconnected(id: ParticipantId, revision: Int)
@@ -229,6 +320,10 @@ pub type Snapshot {
     phase: Phase,
     participants: List(Participant),
     buzzes: List(BuzzResult),
+    answerer: option.Option(ParticipantId),
+    excluded: List(ParticipantId),
+    /// Every judgment of the session, oldest first (#769).
+    results: List(JudgmentRecord),
   )
 }
 
@@ -282,12 +377,48 @@ pub fn apply_command(
                 buzzes: [],
                 round_id: next_round,
                 phase: Waiting,
+                answerer: option.None,
+                excluded: [],
                 revision:,
               ),
               RoundReset(next_round, revision),
             ))
           }
         }
+      })
+    JudgeCorrect(by, round_id, target) ->
+      host_command(state, by, round_id, fn(phase) {
+        judge(state, phase, target, Correct)
+      })
+    JudgeIncorrect(by, round_id, target) ->
+      host_command(state, by, round_id, fn(phase) {
+        judge(state, phase, target, Incorrect)
+      })
+    NextCandidate(by, round_id) ->
+      host_command(state, by, round_id, fn(phase) {
+        case phase, state.answerer {
+          Locked, option.None -> Ok(next_candidate(state))
+          _, _ -> Error(InvalidPhase)
+        }
+      })
+    Reopen(by, round_id) ->
+      host_command(state, by, round_id, fn(phase) {
+        case phase, state.answerer {
+          Locked, option.None -> {
+            let revision = next_revision(state)
+            Ok(#(
+              RoomState(..state, buzzes: [], phase: Open, revision:),
+              Reopened(state.round_id, revision),
+            ))
+          }
+          _, _ -> Error(InvalidPhase)
+        }
+      })
+    // 訂正は今の問題ではなく判定した問題を名指しするので、round の一致は
+    // 確かめない（TransferHost と同じく今の round を渡す）。
+    CorrectResult(by, round_id, target, judgment) ->
+      host_command(state, by, state.round_id, fn(_phase) {
+        correct_result(state, round_id, target, judgment)
       })
     TransferHost(by, to) ->
       host_command(state, by, state.round_id, fn(_phase) {
@@ -313,8 +444,13 @@ fn next_revision(state: RoomState) -> Int {
 
 fn set_phase(state: RoomState, phase: Phase) -> #(RoomState, RoomEvent) {
   let revision = next_revision(state)
+  // 問題が止まったら回答者はいない（#769）。
+  let answerer = case phase {
+    Waiting -> option.None
+    _ -> state.answerer
+  }
   #(
-    RoomState(..state, phase:, revision:),
+    RoomState(..state, phase:, answerer:, revision:),
     PhaseChanged(phase, state.round_id, revision),
   )
 }
@@ -342,6 +478,119 @@ fn host_command(
     Ok(change) -> change
     Error(reason) -> #(state, CommandRejected(reason))
   }
+}
+
+/// Most judgments one session keeps (#769). Bounds the results every
+/// snapshot carries: 200 questions with a few answers each fit easily.
+pub const max_judgments = 1000
+
+fn judge(
+  state: RoomState,
+  phase: Phase,
+  target: ParticipantId,
+  judgment: Judgment,
+) -> Result(#(RoomState, RoomEvent), CommandRejectReason) {
+  case phase, state.answerer {
+    Locked, option.Some(answerer) if answerer == target ->
+      case list.length(state.judgments) >= max_judgments {
+        True -> Error(SessionFull)
+        False -> {
+          let display_name =
+            list.find(state.buzzes, fn(b) { b.participant_id == target })
+            |> result.map(fn(b) { b.display_name })
+            |> result.unwrap("")
+          let record =
+            JudgmentRecord(state.round_id, target, display_name, judgment)
+          let #(phase, excluded) = case judgment {
+            Correct -> #(Waiting, state.excluded)
+            Incorrect -> #(Locked, [target, ..state.excluded])
+          }
+          let revision = next_revision(state)
+          Ok(#(
+            RoomState(
+              ..state,
+              judgments: [record, ..state.judgments],
+              answerer: option.None,
+              excluded:,
+              phase:,
+              revision:,
+            ),
+            Judged(
+              state.round_id,
+              target,
+              display_name,
+              judgment,
+              phase,
+              revision,
+            ),
+          ))
+        }
+      }
+    Locked, option.Some(_) -> Error(InvalidTarget)
+    _, _ -> Error(InvalidPhase)
+  }
+}
+
+/// The next buzz in order that may still answer: not excluded and still in
+/// the room (#769). A participant who left keeps their buzz on screen but is
+/// passed over.
+fn next_candidate(state: RoomState) -> #(RoomState, RoomEvent) {
+  let candidate =
+    buzz_snapshot(state)
+    |> list.find(fn(b) {
+      !list.contains(state.excluded, b.participant_id)
+      && list.any(state.participants, fn(p) { p.id == b.participant_id })
+    })
+  let revision = next_revision(state)
+  case candidate {
+    Ok(b) -> #(
+      RoomState(..state, answerer: option.Some(b.participant_id), revision:),
+      AnswererChanged(
+        state.round_id,
+        option.Some(b.participant_id),
+        Locked,
+        revision,
+      ),
+    )
+    Error(Nil) -> #(
+      RoomState(..state, phase: Open, revision:),
+      AnswererChanged(state.round_id, option.None, Open, revision),
+    )
+  }
+}
+
+fn correct_result(
+  state: RoomState,
+  round_id: Int,
+  target: ParticipantId,
+  judgment: Judgment,
+) -> Result(#(RoomState, RoomEvent), CommandRejectReason) {
+  let is_target = fn(r: JudgmentRecord) {
+    r.round_id == round_id && r.participant_id == target
+  }
+  case list.find(state.judgments, is_target) {
+    Error(Nil) -> Error(InvalidTarget)
+    Ok(record) if record.judgment == judgment -> Error(Unchanged)
+    Ok(_) -> {
+      let revision = next_revision(state)
+      let judgments =
+        list.map(state.judgments, fn(r) {
+          case is_target(r) {
+            True -> JudgmentRecord(..r, judgment:)
+            False -> r
+          }
+        })
+      Ok(#(
+        RoomState(..state, judgments:, revision:),
+        ResultCorrected(round_id, target, judgment, revision),
+      ))
+    }
+  }
+}
+
+/// A participant's score: one point per correct judgment (#769).
+pub fn score(results: List(JudgmentRecord), id: ParticipantId) -> Int {
+  list.count(results, fn(r) { r.participant_id == id && r.judgment == Correct })
 }
 
 fn apply_transfer_host(
@@ -478,17 +727,23 @@ fn apply_buzz(
         Waiting, True -> #(state, BuzzRejected(id, NotAccepting))
         _, True ->
           case
-            has_buzzed(state, id),
+            list.contains(state.excluded, id) || has_buzzed(state, id),
             list.length(state.buzzes) >= max_buzzes_per_round
           {
-            True, _ -> #(state, BuzzRejected(id, AlreadyBuzzed))
+            True, _ ->
+              case list.contains(state.excluded, id) {
+                True -> #(state, BuzzRejected(id, Excluded))
+                False -> #(state, BuzzRejected(id, AlreadyBuzzed))
+              }
             False, True -> #(state, BuzzRejected(id, RoundFull))
             False, False -> {
               let position = list.length(state.buzzes) + 1
               let revision = next_revision(state)
-              let phase = case state.phase {
-                Open -> Locked
-                phase -> phase
+              // 受付中の最初の BUZZ が回答者になる（#769）。誤答の後で
+              // Locked のまま回答者がいない間の BUZZ は順番に積むだけ。
+              let #(phase, answerer) = case state.phase {
+                Open -> #(Locked, option.Some(id))
+                phase -> #(phase, state.answerer)
               }
               let next =
                 RoomState(
@@ -498,6 +753,7 @@ fn apply_buzz(
                     ..state.buzzes
                   ],
                   phase:,
+                  answerer:,
                   revision:,
                 )
               #(
@@ -576,6 +832,9 @@ pub fn full_snapshot(state: RoomState, instance_id: String) -> Snapshot {
     phase: state.phase,
     participants: snapshot(state),
     buzzes: buzz_snapshot(state),
+    answerer: state.answerer,
+    excluded: state.excluded,
+    results: list.reverse(state.judgments),
   )
 }
 
@@ -1093,6 +1352,11 @@ fn authorize(
     | CloseAcceptance(by, _), False
     | Skip(by, _), False
     | NextQuestion(by, _), False
+    | JudgeCorrect(by, _, _), False
+    | JudgeIncorrect(by, _, _), False
+    | NextCandidate(by, _), False
+    | Reopen(by, _), False
+    | CorrectResult(by, _, _, _), False
     | TransferHost(by, _), False
     | EndSession(by), False
     ->
@@ -1511,7 +1775,11 @@ fn broadcast(
     BuzzAccepted(..)
     | RoundReset(..)
     | PhaseChanged(..)
-    | HostTransferred(..) -> broadcast_to_attached(state, option.None, event)
+    | HostTransferred(..)
+    | Judged(..)
+    | AnswererChanged(..)
+    | Reopened(..)
+    | ResultCorrected(..) -> broadcast_to_attached(state, option.None, event)
     ParticipantJoined(..)
     | ParticipantLeft(..)
     | ParticipantDisconnected(..)

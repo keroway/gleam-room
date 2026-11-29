@@ -220,6 +220,11 @@ export function startClient({
     click(id) {
       listeners.get(`${id}:click`)?.();
     },
+    /// 親要素に付けた click リスナーを、子要素 `target` が押されたものとして
+    /// 発火させる（イベント委譲、#769 の判定の訂正ボタン）。
+    clickWithin(id, target) {
+      listeners.get(`${id}:click`)?.({ target });
+    },
     /// status 要素の接続状態（"connected"/"disconnected"）を読む。
     connectionState() {
       return nodes.get("status")?.dataset.state;

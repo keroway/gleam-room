@@ -15,6 +15,9 @@ export function buzzerState({
   protocolVersion = 2,
   phase = "open",
   selfRole = "player",
+  answererId = null,
+  excluded = [],
+  results = [],
 } = {}) {
   const state = {
     type: "state",
@@ -26,6 +29,9 @@ export function buzzerState({
     phase,
     participants,
     buzzes,
+    answerer_id: answererId,
+    excluded,
+    results,
   };
   if (selfId !== null) state.self_id = selfId;
   return state;
@@ -95,3 +101,48 @@ export function lastSent(socket, type) {
   const sent = socket.sent.map((data) => JSON.parse(data)).filter((m) => m.type === type);
   return sent[sent.length - 1];
 }
+
+// --- #769: 正誤判定 ---
+
+export const result = (roundId, participantId, displayName, judgment) => ({
+  round_id: roundId,
+  participant_id: participantId,
+  display_name: displayName,
+  judgment,
+});
+
+export const judged = (revision, { roundId = 1, participantId, displayName, judgment, phase }, instance = INSTANCE) => ({
+  type: "judged",
+  room_instance_id: instance,
+  revision,
+  round_id: roundId,
+  participant_id: participantId,
+  display_name: displayName,
+  judgment,
+  phase: phase ?? (judgment === "correct" ? "waiting" : "locked"),
+});
+
+export const answererChanged = (revision, answererId, phase, roundId = 1, instance = INSTANCE) => ({
+  type: "answerer_changed",
+  room_instance_id: instance,
+  revision,
+  round_id: roundId,
+  answerer_id: answererId,
+  phase,
+});
+
+export const reopened = (revision, roundId = 1, instance = INSTANCE) => ({
+  type: "reopened",
+  room_instance_id: instance,
+  revision,
+  round_id: roundId,
+});
+
+export const resultCorrected = (revision, roundId, participantId, judgment, instance = INSTANCE) => ({
+  type: "result_corrected",
+  room_instance_id: instance,
+  revision,
+  round_id: roundId,
+  participant_id: participantId,
+  judgment,
+});
