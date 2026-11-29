@@ -145,9 +145,9 @@ Investigated (2026-09-17, #406):
   `poker.gleam`'s creation (#287/#288, 2026-08-26) or are buzzer-domain-only
   changes with no poker equivalent to drift against (e.g. `GetState`/#240's
   atomic buzz-snapshot read, `GetBuzzSnapshot` removal/#362).
-- **LOC estimate was off.** Summing the cited ranges above gives ~256 lines
+- **LOC estimate was off.** Summing the cited ranges above gives ~316 lines
   in `room.gleam` and ~225 lines in `poker.gleam`, not the "roughly 100
-  lines per module" this section previously estimated (~2.5x understated).
+  lines per module" this section previously estimated (~2-3x understated).
 - **Conclusion: stays 判断保留.** The absence of drift so far is evidence
   the duplication hasn't caused a *maintenance* problem yet, but it doesn't
   change the design cost argument above (a generic session-lifecycle module
@@ -209,7 +209,7 @@ Judgment-deferred, larger-scope duplication:
 
 - `release_room` (`websocket.gleam:1333-1348`,
   `poker_websocket.gleam:758-776`) and the `with_existing_room`/`with_join_reply`/
-  `with_room_reply` family (`websocket.gleam:1088-1232`,
+  `with_room_reply` family (`websocket.gleam:1387-1528`,
   `poker_websocket.gleam:799-889`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
   `room.ParticipantId`/room event subject types via `ConnectionState`.

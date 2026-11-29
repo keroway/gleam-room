@@ -196,6 +196,34 @@ test("司会は結果の一覧から判定を訂正でき、訂正の通知で�
   }
 });
 
+test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ phase: "waiting", results: [result(1, "alice", "Alice", "incorrect")] }),
+    );
+    client.clickWithin("history", client.node("history").children[0].children[0]);
+    send(socket, resultCorrected(2, 1, "alice", "correct"));
+    const flipped = client.node("history").children[0].children[0];
+    assert.equal(flipped.textContent, "誤答に訂正");
+    assert.equal(flipped.disabled, true, "訂正の直後に逆向きの訂正を押せる");
+    client.clickWithin("history", flipped);
+    const sent = () =>
+      socket.sent.map((raw) => JSON.parse(raw)).filter((m) => m.type === "correct_result");
+    assert.equal(sent().length, 1, "連打で逆向きの訂正を送った");
+
+    // 保留が明ければ、意図した再訂正はできる。
+    client.runTimers();
+    const again = client.node("history").children[0].children[0];
+    assert.equal(again.disabled, false);
+    client.clickWithin("history", again);
+    assert.deepEqual(sent().map((m) => m.judgment), ["correct", "incorrect"]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("参加者と終了後の司会には訂正ボタンが出ない", () => {
   for (const state of [
     asPlayer("alice", { phase: "waiting", results: [result(1, "alice", "Alice", "correct")] }),

@@ -242,6 +242,11 @@ pub fn index_html() -> String {
   let answererId = null;
   let excluded = [];
   let results = [];
+  // 訂正したばかりの記録（\"round:participant\" → timer）。訂正の通知が届くと
+  // ボタンが逆向き（「誤答に訂正」など）に変わるので、連打の2回目で訂正を
+  // 取り消さないよう、しばらくその記録の訂正を押せなくする（#769）。
+  const CORRECTION_HOLD_MS = 1500;
+  const correctionHolds = new Map();
   // 「部屋を終了する」は取り消せないので、2回押して確定する。
   let endArmed = false;
   // 「次の問題へ」を短く2回押すと、1回目の round_reset が2回目より先に届いた
@@ -652,6 +657,7 @@ pub fn index_html() -> String {
           button.dataset.roundId = String(r.round_id);
           button.dataset.participantId = r.participant_id;
           button.dataset.judgment = to;
+          button.disabled = correctionHolds.has(`${r.round_id}:${r.participant_id}`);
           li.append(button);
         }
         return li;
@@ -1278,6 +1284,16 @@ pub fn index_html() -> String {
   historyEl.addEventListener(\"click\", (event) => {
     const data = event?.target?.dataset;
     if (!data?.judgment || !data.participantId) return;
+    const key = `${data.roundId}:${data.participantId}`;
+    if (correctionHolds.has(key)) return;
+    correctionHolds.set(
+      key,
+      setTimeout(() => {
+        correctionHolds.delete(key);
+        renderResults();
+      }, CORRECTION_HOLD_MS),
+    );
+    renderResults();
     sendCommand({
       type: \"correct_result\",
       round_id: Number(data.roundId),
