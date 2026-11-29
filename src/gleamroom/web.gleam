@@ -672,8 +672,13 @@ pub fn index_html() -> String {
     }
     pendingCreate = null;
     // join の応答にだけ resume token が付く（#766）。resume の応答には付かず、
-    // 保存済みのものをそのまま使い続ける。司会 token（#767）は作成の応答と、
-    // 移譲で司会になったときの host_assigned（#768）でだけ届く。
+    // 保存済みのものをそのまま使い続ける。司会 token は作成の応答（#767）、
+    // 移譲で司会になったときの host_assigned、司会本人の resume の応答
+    // （#768）で届く。resume の応答で毎回受け取り直すので、host_assigned を
+    // 取りこぼしても次の再接続で司会 token が手元に戻る。
+    if (typeof message.resume_token !== \"string\" && typeof message.host_token === \"string\") {
+      rememberHostToken(message.host_token);
+    }
     if (typeof message.resume_token === \"string\" && lastJoin) {
       const saved = {
         room_id: lastJoin.roomId,

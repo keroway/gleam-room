@@ -630,7 +630,14 @@ pub type WatchReply {
 }
 
 pub type ResumeReply {
-  Resumed(participant_id: ParticipantId, snapshot: Snapshot)
+  /// `host_token` is the current host token when the resumed participant
+  /// holds the host seat (#768). It is sent on every resume, so a new host
+  /// whose connection died before `HostAssigned` arrived still gets it.
+  Resumed(
+    participant_id: ParticipantId,
+    snapshot: Snapshot,
+    host_token: option.Option(String),
+  )
   ResumeRejected(reason: ResumeRejectReason)
 }
 
@@ -1445,7 +1452,19 @@ fn resume(
         }
         _ -> state
       }
-      #(state, Resumed(member.id, full_snapshot(state.room, state.instance_id)))
+      let host_token = case state.host {
+        option.Some(seat) if seat.participant_key == key ->
+          option.Some(seat.token)
+        _ -> option.None
+      }
+      #(
+        state,
+        Resumed(
+          member.id,
+          full_snapshot(state.room, state.instance_id),
+          host_token,
+        ),
+      )
     }
   }
 }

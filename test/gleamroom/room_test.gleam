@@ -995,7 +995,7 @@ pub fn resume_within_grace_keeps_the_participant_and_their_buzz_test() {
     == Ok(room.ParticipantDisconnected(alice, 4))
 
   let new_session = process.new_subject()
-  let assert Ok(room.Resumed(resumed_id, resumed)) =
+  let assert Ok(room.Resumed(resumed_id, resumed, _)) =
     room.resume_session(
       subject,
       token,
@@ -1629,7 +1629,7 @@ pub fn the_host_comes_back_with_the_host_token_after_the_grace_test() {
       back,
     )
     == Ok(room.ResumeRejected(room.InvalidToken))
-  let assert Ok(room.Resumed(id, snapshot)) =
+  let assert Ok(room.Resumed(id, snapshot, _)) =
     room.resume_session(
       subject,
       "wrong-resume-token",
@@ -1684,7 +1684,7 @@ pub fn transferring_the_host_issues_a_new_token_to_the_new_host_only_test() {
       process.new_subject(),
     )
     == Ok(room.ResumeRejected(room.InvalidToken))
-  let assert Ok(room.Resumed(id, _)) =
+  let assert Ok(room.Resumed(id, _, _)) =
     room.resume_session(
       subject,
       "none",
@@ -1712,7 +1712,7 @@ pub fn a_host_who_leaves_stops_acceptance_but_keeps_the_seat_test() {
     room.dispatch(subject, room.Leave(host), host_session)
   assert drain(alice_session, [])
     == [room.ParticipantLeft(host, 5), room.PhaseChanged(room.Waiting, 1, 6)]
-  let assert Ok(room.Resumed(id, _)) =
+  let assert Ok(room.Resumed(id, _, _)) =
     room.resume_session(
       subject,
       "none",
@@ -1741,7 +1741,7 @@ pub fn a_vacant_host_seat_is_kept_free_from_new_players_test() {
   let assert Ok(room.JoinReply(room.JoinRejected(_, room.RoomFull), ..)) =
     room.join(subject, late, "Late", process.new_subject())
 
-  let assert Ok(room.Resumed(id, snapshot)) =
+  let assert Ok(room.Resumed(id, snapshot, _)) =
     room.resume_session(
       subject,
       "none",
@@ -1751,4 +1751,47 @@ pub fn a_vacant_host_seat_is_kept_free_from_new_players_test() {
     )
   assert id == host
   assert list.length(snapshot.participants) == 64
+}
+
+/// 移譲の host_assigned が届く前に接続が切れても、新しい司会は参加者の
+/// token だけで戻ったときに現在の司会 token を受け取り直す。司会でない
+/// 参加者の resume には付かない。
+pub fn a_new_host_who_missed_host_assigned_gets_the_token_on_resume_test() {
+  let #(subject, host, host_session, _, instance) = start_hosted()
+  let alice = room.participant_id("alice")
+  let alice_session = process.new_subject()
+  let #(alice_token, _) =
+    join_with_token(subject, alice, "Alice", alice_session)
+  let bob = room.participant_id("bob")
+  let bob_session = process.new_subject()
+  let #(bob_token, _) = join_with_token(subject, bob, "Bob", bob_session)
+  let _ = drain(alice_session, [])
+
+  let assert Ok(room.HostTransferred(..)) =
+    room.dispatch(subject, room.TransferHost(host, alice), host_session)
+  let assert [room.HostTransferred(..), room.HostAssigned(seat_token)] =
+    drain(alice_session, [])
+  // alice のページは host_assigned を受け取れなかったことにする。
+  room.detach(subject, alice, alice_session)
+  let assert Ok(room.Resumed(id, _, option.Some(resumed_token))) =
+    room.resume_session(
+      subject,
+      alice_token,
+      option.None,
+      instance,
+      process.new_subject(),
+    )
+  assert id == alice
+  assert resumed_token == seat_token
+
+  room.detach(subject, bob, bob_session)
+  let assert Ok(room.Resumed(id, _, option.None)) =
+    room.resume_session(
+      subject,
+      bob_token,
+      option.None,
+      instance,
+      process.new_subject(),
+    )
+  assert id == bob
 }

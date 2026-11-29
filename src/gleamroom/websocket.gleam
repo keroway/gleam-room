@@ -804,7 +804,7 @@ fn handle_resume(
         ),
       )
       case reply {
-        room.Resumed(participant_id, snapshot) -> {
+        room.Resumed(participant_id, snapshot, host_token) -> {
           logging.log(
             logging.Info,
             "resume accepted: room="
@@ -814,7 +814,13 @@ fn handle_resume(
           )
           send_server_message(
             connection,
-            snapshot_message(snapshot, Some(participant_id), None, None, None),
+            snapshot_message(
+              snapshot,
+              Some(participant_id),
+              None,
+              None,
+              host_token,
+            ),
           )
           attached(
             state,
@@ -1448,6 +1454,12 @@ fn with_room_reply(
           <> ", reason=reply_timed_out",
       )
       send_room_busy(connection, request_id)
+      // handle_sync の失敗と同じく、会場表示は handle を捨てる前に購読を外す。
+      case state.room {
+        Some(RoomHandle(is_display: True, ..) as handle) ->
+          room.unwatch(handle.subject, handle.session)
+        _ -> Nil
+      }
       mist.continue(ConnectionState(..state, room: None))
     }
   }

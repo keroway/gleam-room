@@ -99,7 +99,9 @@ an invite never receives one. The creator's browser keeps it in
   `host_transferred`; then the new host's connection alone receives
   `host_assigned` with a fresh token, and the old token stops working. The
   former host's browser deletes its saved host token when it sees the
-  transfer.
+  transfer. A `resume` by the seat holder is answered with the current host
+  token too, so a missed `host_assigned` is recovered on the next resume
+  (within the participant grace period).
 - A display attaches with `watch` and is kept in a separate list (up to 8).
   It receives every broadcast. Any command arriving on a display's
   connection is answered `forbidden` by the room.

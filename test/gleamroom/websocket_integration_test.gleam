@@ -1479,8 +1479,9 @@ pub fn ws_host_resumes_with_the_host_token_test() {
   )
   let #(state, again_buffer) = recv_text_message(again, again_buffer)
   assert string_field(state, "self_role") == "host"
-  // 司会 token は作成の応答でだけ渡す。
-  assert !string.contains(state, host_token)
+  // 司会本人の resume には現在の司会 token を付け直す（#768。移譲の
+  // host_assigned を取りこぼしても、次の再接続で手元に戻る）。
+  assert string_field(state, "host_token") == host_token
   let again_buffer = host_opens(again, again_buffer, 1)
   let _ = again_buffer
   tcp_close(again)

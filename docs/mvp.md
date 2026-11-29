@@ -236,10 +236,13 @@ Server messages:
 - The `state` sent on join is taken in the same room-actor message as the
   join itself, so every later broadcast on that connection is newer than it.
 - `resume_token` is present only in the reply to the participant's own
-  `join`/`create`; `room_id` and `host_token` only in the reply to `create`
-  (#767). After `transfer_host`, the new host alone receives
-  `host_assigned` with a fresh host token, and the previous one stops
-  working (#768).
+  `join`/`create`; `room_id` only in the reply to `create` (#767).
+  `host_token` is in the reply to `create` and in the reply to a `resume` by
+  the participant who holds the host seat (#768). After `transfer_host`, the
+  new host alone receives `host_assigned` with a fresh host token, and the
+  previous one stops working (#768). Because the resume reply carries the
+  current token again, a new host whose connection dropped before
+  `host_assigned` arrived gets it on the next resume.
 - `phase` is `waiting`, `open`, `locked` or `finished` (#768). `round_reset`
   (the host's next question) always starts in `waiting` with no buzzes.
 - Participants carry `role` (`host` or `player`).

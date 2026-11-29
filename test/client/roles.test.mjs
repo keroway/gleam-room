@@ -237,6 +237,30 @@ test("司会を渡すと参加者になり、保存していた司会 token を�
   }
 });
 
+test("resume の応答に付いた司会 token を保存し直す（host_assigned を取りこぼした場合）", () => {
+  const storage = {
+    [RESUME_KEY]: JSON.stringify({
+      room_id: "R",
+      display_name: "N",
+      room_instance_id: INSTANCE,
+      resume_token: "resume-secret",
+    }),
+  };
+  const client = startClient({ storage });
+  try {
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).host_token, undefined);
+    send(socket, { ...asHost(), host_token: "seat-secret" });
+    const saved = JSON.parse(client.storage.get(RESUME_KEY));
+    assert.equal(saved.host_token, "seat-secret");
+    assert.equal(saved.resume_token, "resume-secret");
+    assert.ok(!client.logs.join("\n").includes("seat-secret"));
+  } finally {
+    client.dispose();
+  }
+});
+
 test("司会を受け取ると操作パネルが出て、届いた司会 token を保存する（ログには出さない）", () => {
   const client = startClient();
   try {
