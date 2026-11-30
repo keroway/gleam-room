@@ -187,6 +187,11 @@ Client messages:
 {"type":"close","round_id":1}
 {"type":"skip","round_id":1}
 {"type":"next_question","round_id":1}
+{"type":"judge_correct","round_id":1,"participant_id":"..."}
+{"type":"judge_incorrect","round_id":1,"participant_id":"..."}
+{"type":"next_candidate","round_id":1}
+{"type":"reopen","round_id":1}
+{"type":"correct_result","round_id":1,"participant_id":"...","judgment":"correct"}
 {"type":"transfer_host","participant_id":"..."}
 {"type":"end_session"}
 {"type":"sync"}
@@ -203,6 +208,12 @@ Client messages:
   and no `self_id`; every command it sends is answered `forbidden`.
 - `open`/`close`/`skip`/`next_question`/`transfer_host`/`end_session` are the
   host's commands (#768). From anyone else they are answered `forbidden`.
+- `judge_correct`/`judge_incorrect`/`next_candidate`/`reopen`/`correct_result`
+  are the host's judging commands (#769). A judgment names the current
+  answerer (`invalid_target` otherwise), so a click on an outdated screen
+  never scores someone else. `correct_result`'s `round_id` names the judged
+  question, which may be an earlier one; `judgment` is `correct` or
+  `incorrect`.
 - `round_id` names the round the client saw; a command for any other round
   is rejected with `stale_round`, so a double click or a resend of
   `next_question` starts exactly one new question.
@@ -213,7 +224,7 @@ Client messages:
 Server messages:
 
 ```json
-{"type":"state","protocol_version":2,"room_instance_id":"...","self_role":"host","round_id":1,"revision":3,"phase":"waiting","participants":[{"participant_id":"...","display_name":"Alice","connected":true,"role":"host"}],"buzzes":[{"participant_id":"...","display_name":"Alice","position":1}],"self_id":"...","resume_token":"...","room_id":"K7M2QX","host_token":"..."}
+{"type":"state","protocol_version":2,"room_instance_id":"...","self_role":"host","round_id":1,"revision":3,"phase":"waiting","participants":[{"participant_id":"...","display_name":"Alice","connected":true,"role":"host"}],"buzzes":[{"participant_id":"...","display_name":"Alice","position":1}],"answerer_id":null,"excluded":[],"results":[{"round_id":1,"participant_id":"...","display_name":"Alice","judgment":"correct"}],"self_id":"...","resume_token":"...","room_id":"K7M2QX","host_token":"..."}
 {"type":"participant_joined","room_instance_id":"...","revision":4,"participant":{}}
 {"type":"participant_left","room_instance_id":"...","revision":5,"participant_id":"..."}
 {"type":"participant_disconnected","room_instance_id":"...","revision":6,"participant_id":"..."}
@@ -223,6 +234,10 @@ Server messages:
 {"type":"phase_changed","room_instance_id":"...","revision":8,"round_id":2,"phase":"open"}
 {"type":"host_transferred","room_instance_id":"...","revision":9,"from":"...","to":"..."}
 {"type":"host_assigned","host_token":"..."}
+{"type":"judged","room_instance_id":"...","revision":10,"round_id":2,"participant_id":"...","display_name":"Alice","judgment":"incorrect","phase":"locked"}
+{"type":"answerer_changed","room_instance_id":"...","revision":11,"round_id":2,"answerer_id":"...","phase":"locked"}
+{"type":"reopened","room_instance_id":"...","revision":12,"round_id":2}
+{"type":"result_corrected","room_instance_id":"...","revision":13,"round_id":1,"participant_id":"...","judgment":"correct"}
 {"type":"reply","request_id":"7","result":{"type":"buzz_accepted","...":"..."}}
 {"type":"error","code":"...","message":"..."}
 ```
@@ -246,6 +261,14 @@ Server messages:
 - `phase` is `waiting`, `open`, `locked` or `finished` (#768). `round_reset`
   (the host's next question) always starts in `waiting` with no buzzes.
 - Participants carry `role` (`host` or `player`).
+- Judging (#769): `answerer_id` is the participant being judged (`null` when
+  there is none), `excluded` lists who answered the current question
+  incorrectly, and `results` is every judgment of the session, oldest first.
+  Scores and ranks are derived from `results` (one point per `correct`).
+  The first buzz while `open` makes its sender the answerer; `judged` clears
+  it (`waiting` after a correct answer, `locked` with no answerer after an
+  incorrect one); `answerer_changed` names the next candidate or, with
+  `null`, reopens acceptance; `reopened` clears the buzz list and opens.
 - A command with a `request_id` is answered with `reply`, wrapping either
   the accepted change or the `error`. Errors raised before decoding
   (`rate_limited`, `invalid_message`, …) are also wrapped when the frame
@@ -274,8 +297,10 @@ may vary for the same code.
 | `forbidden` | The sender's role cannot do that (#768): a player or display sent a host command, a display buzzed, or the host buzzed. |
 | `invalid_phase` | A host command is not possible in the current phase, e.g. `open` while already open, `close` after the first buzz (#768). |
 | `session_finished` | The host ended the session (#768). Joining, buzzing and host commands are rejected; a resume still works so the results stay visible. |
-| `session_full` | `next_question` beyond the 200-question limit (#768). |
-| `invalid_target` | `transfer_host` named someone who is not a connected player (#768). |
+| `session_full` | `next_question` beyond the 200-question limit (#768), or a judgment beyond the 1000-judgment limit (#769). |
+| `invalid_target` | `transfer_host` named someone who is not a connected player (#768); a judgment named someone who is not the current answerer; `correct_result` named a result that does not exist (#769). |
+| `excluded` | A `buzz` from a participant who answered the current question incorrectly (#769). |
+| `unchanged` | `correct_result` asked for the judgment the result already has (#769). Nothing changed. |
 | `displays_full` | A `watch` for a room that already has 8 displays (#768). |
 | `room_gone` | A `resume` named a room code with no room, or a room instance that no longer exists (the room ended or the server restarted) (#766, #767). Join as a new participant. |
 | `resume_expired` | A `resume` named a participant who left or whose grace period expired (#766). Join as a new participant. |

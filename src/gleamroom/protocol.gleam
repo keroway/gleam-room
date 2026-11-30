@@ -41,6 +41,22 @@ pub type Phase {
   Finished
 }
 
+/// The host's verdict on an answer (#769).
+pub type Judgment {
+  Correct
+  Incorrect
+}
+
+/// One judged answer in the session's results (#769).
+pub type JudgedAnswer {
+  JudgedAnswer(
+    round_id: Int,
+    participant_id: ParticipantId,
+    display_name: String,
+    judgment: Judgment,
+  )
+}
+
 pub type BuzzResult {
   BuzzResult(participant_id: ParticipantId, display_name: String, position: Int)
 }
@@ -70,6 +86,26 @@ pub type ClientMessage {
   CloseAcceptance(round_id: Int, request_id: Option(String))
   Skip(round_id: Int, request_id: Option(String))
   NextQuestion(round_id: Int, request_id: Option(String))
+  /// 正誤判定と訂正（#769）。判定は今の回答者を名指しする。
+  JudgeCorrect(
+    round_id: Int,
+    participant_id: ParticipantId,
+    request_id: Option(String),
+  )
+  JudgeIncorrect(
+    round_id: Int,
+    participant_id: ParticipantId,
+    request_id: Option(String),
+  )
+  NextCandidate(round_id: Int, request_id: Option(String))
+  Reopen(round_id: Int, request_id: Option(String))
+  /// `round_id` は訂正する問題（今の問題とは限らない）。
+  CorrectResult(
+    round_id: Int,
+    participant_id: ParticipantId,
+    judgment: Judgment,
+    request_id: Option(String),
+  )
   TransferHost(participant_id: ParticipantId, request_id: Option(String))
   EndSession(request_id: Option(String))
   /// Re-attaches to the participant identified by `resume_token`, issued
@@ -113,6 +149,12 @@ pub type ServerMessage {
     phase: Phase,
     participants: List(Participant),
     buzzes: List(BuzzResult),
+    /// 判定を待っている回答者（#769）。いなければ null。
+    answerer_id: Option(ParticipantId),
+    /// この問題で誤答になり、もう押せない参加者（#769）。
+    excluded: List(ParticipantId),
+    /// 会の全判定、古い順（#769）。得点と順位はここから数える。
+    results: List(JudgedAnswer),
     resume_token: Option(String),
     /// 部屋を作った本人への応答にだけ付く（#767）。発行された部屋コードと
     /// 司会 token。token はこの応答以外に出さない。
@@ -144,6 +186,34 @@ pub type ServerMessage {
   RoundReset(instance_id: String, revision: Int, round_id: Int)
   /// The acceptance phase changed (#768).
   PhaseChanged(instance_id: String, revision: Int, round_id: Int, phase: Phase)
+  /// The answerer was judged (#769). `phase` is the phase after it.
+  Judged(
+    instance_id: String,
+    revision: Int,
+    round_id: Int,
+    participant_id: ParticipantId,
+    display_name: String,
+    judgment: Judgment,
+    phase: Phase,
+  )
+  /// `next_candidate` (#769): the new answerer, or none and `open`.
+  AnswererChanged(
+    instance_id: String,
+    revision: Int,
+    round_id: Int,
+    answerer_id: Option(ParticipantId),
+    phase: Phase,
+  )
+  /// `reopen` (#769): the queue is cleared and the phase is `open`.
+  Reopened(instance_id: String, revision: Int, round_id: Int)
+  /// A recorded judgment changed (#769).
+  ResultCorrected(
+    instance_id: String,
+    revision: Int,
+    round_id: Int,
+    participant_id: ParticipantId,
+    judgment: Judgment,
+  )
   /// The host role moved (#768).
   HostTransferred(
     instance_id: String,
@@ -261,6 +331,11 @@ fn raw_client_message_decoder() -> decode.Decoder(RawClientMessage) {
     "close" -> round_command_decoder(CloseAcceptance)
     "skip" -> round_command_decoder(Skip)
     "next_question" -> round_command_decoder(NextQuestion)
+    "judge_correct" -> judge_decoder(JudgeCorrect)
+    "judge_incorrect" -> judge_decoder(JudgeIncorrect)
+    "next_candidate" -> round_command_decoder(NextCandidate)
+    "reopen" -> round_command_decoder(Reopen)
+    "correct_result" -> correct_result_decoder()
     "transfer_host" -> transfer_host_decoder()
     "end_session" -> {
       use request_id <- optional_request_id()
@@ -314,6 +389,56 @@ fn round_command_decoder(
   use round_id <- decode.field("round_id", decode.int)
   use request_id <- optional_request_id()
   decode.success(RawMessage(make(round_id, request_id)))
+}
+
+fn participant_id_field(
+  next: fn(ParticipantId) -> decode.Decoder(RawClientMessage),
+) -> decode.Decoder(RawClientMessage) {
+  use raw_id <- decode.field("participant_id", decode.string)
+  case wire.is_valid_field(raw_id) {
+    True -> next(wire.participant_id(raw_id))
+    False ->
+      decode.failure(RawMessage(Sync), "participant_id (1-64 characters)")
+  }
+}
+
+fn judge_decoder(
+  make: fn(Int, ParticipantId, Option(String)) -> ClientMessage,
+) -> decode.Decoder(RawClientMessage) {
+  use round_id <- decode.field("round_id", decode.int)
+  use participant_id <- participant_id_field()
+  use request_id <- optional_request_id()
+  decode.success(RawMessage(make(round_id, participant_id, request_id)))
+}
+
+fn correct_result_decoder() -> decode.Decoder(RawClientMessage) {
+  use round_id <- decode.field("round_id", decode.int)
+  use raw_judgment <- decode.field("judgment", decode.string)
+  use participant_id <- participant_id_field()
+  use request_id <- optional_request_id()
+  case judgment_from_string(raw_judgment) {
+    Ok(judgment) ->
+      decode.success(
+        RawMessage(CorrectResult(round_id, participant_id, judgment, request_id)),
+      )
+    Error(Nil) ->
+      decode.failure(RawMessage(Sync), "judgment (correct or incorrect)")
+  }
+}
+
+fn judgment_from_string(value: String) -> Result(Judgment, Nil) {
+  case value {
+    "correct" -> Ok(Correct)
+    "incorrect" -> Ok(Incorrect)
+    _ -> Error(Nil)
+  }
+}
+
+pub fn judgment_to_string(judgment: Judgment) -> String {
+  case judgment {
+    Correct -> "correct"
+    Incorrect -> "incorrect"
+  }
 }
 
 fn transfer_host_decoder() -> decode.Decoder(RawClientMessage) {
@@ -391,6 +516,9 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
       phase,
       participants,
       buzzes,
+      answerer_id,
+      excluded,
+      results,
       resume_token,
       created_room_id,
       host_token,
@@ -405,6 +533,9 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("phase", json.string(phase_to_string(phase))),
         #("participants", json.array(participants, participant_to_json)),
         #("buzzes", json.array(buzzes, buzz_result_to_json)),
+        #("answerer_id", optional_participant_id_json(answerer_id)),
+        #("excluded", json.array(excluded, participant_id_json)),
+        #("results", json.array(results, judged_answer_to_json)),
         ..list.flatten([
           optional_string_field(
             "self_id",
@@ -469,6 +600,50 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("round_id", json.int(round_id)),
         #("phase", json.string(phase_to_string(phase))),
       ])
+    Judged(
+      instance_id,
+      revision,
+      round_id,
+      judged_id,
+      display_name,
+      judgment,
+      phase,
+    ) ->
+      json.object([
+        #("type", json.string("judged")),
+        #("room_instance_id", json.string(instance_id)),
+        #("revision", json.int(revision)),
+        #("round_id", json.int(round_id)),
+        #("participant_id", participant_id_json(judged_id)),
+        #("display_name", json.string(display_name)),
+        #("judgment", json.string(judgment_to_string(judgment))),
+        #("phase", json.string(phase_to_string(phase))),
+      ])
+    AnswererChanged(instance_id, revision, round_id, answerer_id, phase) ->
+      json.object([
+        #("type", json.string("answerer_changed")),
+        #("room_instance_id", json.string(instance_id)),
+        #("revision", json.int(revision)),
+        #("round_id", json.int(round_id)),
+        #("answerer_id", optional_participant_id_json(answerer_id)),
+        #("phase", json.string(phase_to_string(phase))),
+      ])
+    Reopened(instance_id, revision, round_id) ->
+      json.object([
+        #("type", json.string("reopened")),
+        #("room_instance_id", json.string(instance_id)),
+        #("revision", json.int(revision)),
+        #("round_id", json.int(round_id)),
+      ])
+    ResultCorrected(instance_id, revision, round_id, corrected_id, judgment) ->
+      json.object([
+        #("type", json.string("result_corrected")),
+        #("room_instance_id", json.string(instance_id)),
+        #("revision", json.int(revision)),
+        #("round_id", json.int(round_id)),
+        #("participant_id", participant_id_json(corrected_id)),
+        #("judgment", json.string(judgment_to_string(judgment))),
+      ])
     HostTransferred(instance_id, revision, from, to) ->
       json.object([
         #("type", json.string("host_transferred")),
@@ -500,6 +675,23 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("message", json.string(message)),
       ])
   }
+}
+
+fn participant_id_json(id: ParticipantId) -> json.Json {
+  json.string(participant_id_to_string(id))
+}
+
+fn optional_participant_id_json(id: Option(ParticipantId)) -> json.Json {
+  json.nullable(id, participant_id_json)
+}
+
+fn judged_answer_to_json(answer: JudgedAnswer) -> json.Json {
+  json.object([
+    #("round_id", json.int(answer.round_id)),
+    #("participant_id", participant_id_json(answer.participant_id)),
+    #("display_name", json.string(answer.display_name)),
+    #("judgment", json.string(judgment_to_string(answer.judgment))),
+  ])
 }
 
 fn optional_string_field(

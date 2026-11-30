@@ -64,6 +64,14 @@ pub fn index_html() -> String {
   body.display-mode #phase { font-size: 4rem; text-align: center; }
   body.display-mode #buzzes { font-size: 2.5rem; }
   body.display-mode #participant-count { font-size: 1.5rem; }
+  #judge-controls button { flex: 1 1 7rem; font-weight: bold; }
+  /* 順位は「1位」と本文に書くので、リストの番号は出さない。 */
+  #ranking { font-size: 1.1rem; list-style: none; padding-left: 0; }
+  #history button { margin-left: 0.5rem; min-height: 2.25rem; padding: 0.25rem 0.75rem; }
+  #export { border: 1px solid currentColor; border-radius: 0.5rem; padding: 0 1rem 1rem; margin-top: 1rem; }
+  #export-csv { display: inline-block; padding: 0.5rem 1rem; }
+  #results-text { width: 100%; box-sizing: border-box; font-size: 0.9rem; }
+  body.display-mode #ranking { font-size: 2rem; }
   #participants { padding-left: 1.2rem; }
   #log {
     height: 12rem;
@@ -109,6 +117,12 @@ pub fn index_html() -> String {
 
 <section id=\"host-panel\" hidden aria-labelledby=\"host-heading\">
   <h2 id=\"host-heading\">司会の操作</h2>
+  <div class=\"controls\" id=\"judge-controls\">
+    <button type=\"button\" id=\"judge-correct\" disabled>正解</button>
+    <button type=\"button\" id=\"judge-incorrect\" disabled>誤答</button>
+    <button type=\"button\" id=\"next-candidate\" disabled>次の候補へ</button>
+    <button type=\"button\" id=\"reopen\" disabled>受付し直す</button>
+  </div>
   <p>問題を読み上げたら「受付開始」。最初に押した人が回答者になり、受付は自動で締まります。答えが出たら「次の問題へ」。誰も答えられないときは「この問題を閉じる」。</p>
   <div class=\"controls\">
     <button type=\"button\" id=\"open-acceptance\" disabled>受付開始</button>
@@ -142,6 +156,20 @@ pub fn index_html() -> String {
 
 <h2>押した順</h2>
 <ol id=\"buzzes\"></ol>
+
+<section id=\"results\" hidden aria-labelledby=\"results-heading\">
+  <h2 id=\"results-heading\">得点</h2>
+  <ol id=\"ranking\"></ol>
+  <details>
+    <summary>問題ごとの結果</summary>
+    <ul id=\"history\"></ul>
+  </details>
+  <div id=\"export\" hidden>
+    <p>結果はサーバーに保存されません。部屋を終了しても見られますが、全員が退出するかサーバーが再起動すると消えます。終わったらすぐに保存してください。</p>
+    <p><a id=\"export-csv\" download=\"gleam-room-results.csv\">CSVで保存</a> <button type=\"button\" id=\"copy-results\">結果をコピー</button> <span id=\"export-result\" role=\"status\" aria-live=\"polite\"></span></p>
+    <textarea id=\"results-text\" readonly rows=\"6\" aria-label=\"結果（コピー用）\"></textarea>
+  </div>
+</section>
 
 <details>
   <summary>接続ログ（不具合の調査用）</summary>
@@ -184,6 +212,18 @@ pub fn index_html() -> String {
   const transferSelect = document.getElementById(\"transfer-target\");
   const transferButton = document.getElementById(\"transfer-host\");
   const endButton = document.getElementById(\"end-session\");
+  const judgeCorrectButton = document.getElementById(\"judge-correct\");
+  const judgeIncorrectButton = document.getElementById(\"judge-incorrect\");
+  const nextCandidateButton = document.getElementById(\"next-candidate\");
+  const reopenButton = document.getElementById(\"reopen\");
+  const resultsEl = document.getElementById(\"results\");
+  const rankingEl = document.getElementById(\"ranking\");
+  const historyEl = document.getElementById(\"history\");
+  const exportEl = document.getElementById(\"export\");
+  const exportCsvLink = document.getElementById(\"export-csv\");
+  const copyResultsButton = document.getElementById(\"copy-results\");
+  const exportResultEl = document.getElementById(\"export-result\");
+  const resultsTextEl = document.getElementById(\"results-text\");
   const participantsEl = document.getElementById(\"participants\");
   const buzzesEl = document.getElementById(\"buzzes\");
   const logEl = document.getElementById(\"log\");
@@ -197,6 +237,16 @@ pub fn index_html() -> String {
   // 画面のボタンを隠すのは操作の案内で、権限はサーバが確かめる。
   let phase = null;
   let selfRole = null;
+  // 判定（#769）。回答者・この問題で誤答になった人・会の全判定は、どれも
+  // サーバの state と通知だけで決める。得点と順位は results から数える。
+  let answererId = null;
+  let excluded = [];
+  let results = [];
+  // 訂正したばかりの記録（\"round:participant\" → timer）。訂正の通知が届くと
+  // ボタンが逆向き（「誤答に訂正」など）に変わるので、連打の2回目で訂正を
+  // 取り消さないよう、しばらくその記録の訂正を押せなくする（#769）。
+  const CORRECTION_HOLD_MS = 1500;
+  const correctionHolds = new Map();
   // 「部屋を終了する」は取り消せないので、2回押して確定する。
   let endArmed = false;
   // 「次の問題へ」を短く2回押すと、1回目の round_reset が2回目より先に届いた
@@ -301,6 +351,9 @@ pub fn index_html() -> String {
     roundId = null;
     phase = null;
     selfRole = null;
+    answererId = null;
+    excluded = [];
+    results = [];
     noticeEl.textContent = \"\";
     clearSyncRetry();
     syncRetries = 0;
@@ -425,21 +478,54 @@ pub fn index_html() -> String {
       !isConnected ||
       selfRole !== \"player\" ||
       (phase !== \"open\" && phase !== \"locked\") ||
+      excluded.includes(selfId) ||
       hasBuzzed();
   }
 
+  function nameOf(id) {
+    return (
+      participants.get(id)?.display_name ??
+      buzzes.find((b) => b.participant_id === id)?.display_name ??
+      results.find((r) => r.participant_id === id)?.display_name ??
+      \"\"
+    );
+  }
+
   function answererName() {
-    const first = buzzes.find((b) => b.position === 1);
-    return first ? first.display_name : null;
+    return answererId === null ? null : nameOf(answererId);
+  }
+
+  // この問題で正解した人（#769）。正解で問題は閉じるので高々1人。
+  function correctNameInRound() {
+    const record = results.find(
+      (r) => r.round_id === roundId && r.judgment === \"correct\",
+    );
+    return record ? record.display_name : null;
   }
 
   function phaseText() {
     switch (phase) {
-      case \"waiting\":
+      case \"waiting\": {
+        const correct = correctNameInRound();
+        if (correct !== null) {
+          return selfRole === \"host\"
+            ? `正解：${correct}（「次の問題へ」で次へ）`
+            : `正解：${correct}`;
+        }
+        if (buzzes.length > 0) return \"この問題は終わりました\";
         return selfRole === \"host\" ? \"受付前（「受付開始」で始まります）\" : \"受付前：司会が始めるのを待っています\";
+      }
       case \"open\":
+        if (selfRole === \"player\" && excluded.includes(selfId)) {
+          return \"受付中（あなたはこの問題ではもう押せません）\";
+        }
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
+        if (answererId === null) {
+          return selfRole === \"host\"
+            ? \"誤答でした。「次の候補へ」か「受付し直す」を選んでください\"
+            : \"誤答でした。次の回答者を待っています\";
+        }
         return `回答者：${answererName() ?? \"\"}`;
       case \"finished\":
         return \"この部屋は終了しました\";
@@ -467,11 +553,118 @@ pub fn index_html() -> String {
     openButton.disabled = !(ready && phase === \"waiting\" && buzzes.length === 0);
     closeButton.disabled = !(ready && phase === \"open\");
     skipButton.disabled = !(ready && (phase === \"open\" || phase === \"locked\"));
+    // 判定は回答者がいる間だけ、次の候補・受付し直しは誤答の後だけ（#769）。
+    const judging = ready && phase === \"locked\" && answererId !== null;
+    const afterIncorrect = ready && phase === \"locked\" && answererId === null;
+    judgeCorrectButton.disabled = !judging;
+    judgeIncorrectButton.disabled = !judging;
+    nextCandidateButton.disabled = !afterIncorrect;
+    reopenButton.disabled = !afterIncorrect;
     nextQuestionButton.disabled = !ready || nextQuestionHoldTimer !== null;
     endButton.disabled = !running;
     if (!running) disarmEnd();
     renderTransferTargets(running);
+    renderResults();
     updateBuzzButton();
+  }
+
+  // 順位（#769）。参加中の参加者と、判定が残っている人（退出した人も含む）を
+  // 並べる。得点は正解の数。同点は同じ順位にし、名前の順に並べる。
+  function ranking() {
+    const rows = new Map();
+    const row = (id, name) => {
+      if (!rows.has(id)) rows.set(id, { participant_id: id, name, score: 0, correct: 0, incorrect: 0 });
+      return rows.get(id);
+    };
+    for (const p of participants.values()) {
+      if (p.role !== \"host\") row(p.participant_id, p.display_name);
+    }
+    for (const r of results) {
+      const entry = row(r.participant_id, participants.get(r.participant_id)?.display_name ?? r.display_name);
+      if (r.judgment === \"correct\") {
+        entry.score += 1;
+        entry.correct += 1;
+      } else {
+        entry.incorrect += 1;
+      }
+    }
+    const sorted = [...rows.values()].sort(
+      (a, b) => b.score - a.score || a.name.localeCompare(b.name, \"ja\"),
+    );
+    let rank = 0;
+    return sorted.map((entry, index) => {
+      if (index === 0 || entry.score !== sorted[index - 1].score) rank = index + 1;
+      return { ...entry, rank };
+    });
+  }
+
+  // CSV の1マス（#769）。式として解釈されないよう、= + - @ タブ・改行で
+  // 始まる値の前に ' を付け、すべてを引用符で囲む（中の \" は \"\" にする）。
+  function csvCell(value) {
+    let text = String(value);
+    if (/^[=+\\-@\\t\\r\\n]/.test(text)) text = \"'\" + text;
+    return `\"${text.replaceAll('\"', '\"\"')}\"`;
+  }
+
+  function resultsCsv() {
+    const rows = [
+      [\"順位\", \"名前\", \"得点\", \"正解\", \"誤答\"],
+      ...ranking().map((r) => [r.rank, r.name, r.score, r.correct, r.incorrect]),
+    ];
+    // Excel が UTF-8 と判別できるよう BOM を付ける。
+    return \"\\uFEFF\" + rows.map((row) => row.map(csvCell).join(\",\")).join(\"\\r\\n\") + \"\\r\\n\";
+  }
+
+  function resultsText() {
+    const lines = [`早押しの結果（部屋 ${lastJoin?.roomId ?? \"\"}）`];
+    for (const r of ranking()) {
+      lines.push(`${r.rank}位 ${r.name} ${r.score}点（正解${r.correct}・誤答${r.incorrect}）`);
+    }
+    if (results.length > 0) {
+      lines.push(\"\", \"問題ごとの結果\");
+      for (const r of results) {
+        lines.push(`第${r.round_id}問 ${r.display_name} ${r.judgment === \"correct\" ? \"正解\" : \"誤答\"}`);
+      }
+    }
+    return lines.join(\"\\n\");
+  }
+
+  function renderResults() {
+    const joined = isConnected && phase !== null;
+    resultsEl.hidden = !joined;
+    exportEl.hidden = !joined || displayMode;
+    if (!joined) return;
+    rankingEl.replaceChildren(
+      ...ranking().map((r) => {
+        const li = document.createElement(\"li\");
+        li.textContent = `${r.rank}位 ${r.name} ${r.score}点`;
+        return li;
+      }),
+    );
+    const canCorrect = selfRole === \"host\" && phase !== \"finished\";
+    historyEl.replaceChildren(
+      ...results.map((r) => {
+        const li = document.createElement(\"li\");
+        const verdict = r.judgment === \"correct\" ? \"正解\" : \"誤答\";
+        li.textContent = `第${r.round_id}問 ${r.display_name} ${verdict}`;
+        if (canCorrect) {
+          // 判定の訂正（#769）。サーバは同じ判定への訂正を拒否するので、
+          // 押し直しても得点は二重に変わらない。
+          const button = document.createElement(\"button\");
+          button.type = \"button\";
+          const to = r.judgment === \"correct\" ? \"incorrect\" : \"correct\";
+          button.textContent = to === \"correct\" ? \"正解に訂正\" : \"誤答に訂正\";
+          button.dataset.roundId = String(r.round_id);
+          button.dataset.participantId = r.participant_id;
+          button.dataset.judgment = to;
+          button.disabled = correctionHolds.has(`${r.round_id}:${r.participant_id}`);
+          li.append(button);
+        }
+        return li;
+      }),
+    );
+    exportCsvLink.href = \"data:text/csv;charset=utf-8,\" + encodeURIComponent(resultsCsv());
+    resultsTextEl.value = resultsText();
   }
 
   // 司会を渡せるのは接続中の参加者だけ（サーバも同じ条件で確かめる）。
@@ -563,6 +756,13 @@ pub fn index_html() -> String {
     typeof p.display_name === \"string\" &&
     (p.connected === undefined || typeof p.connected === \"boolean\") &&
     (p.role === undefined || p.role === \"host\" || p.role === \"player\");
+  const JUDGMENTS = [\"correct\", \"incorrect\"];
+  const isResult = (r) =>
+    isObject(r) &&
+    Number.isInteger(r.round_id) &&
+    typeof r.participant_id === \"string\" &&
+    typeof r.display_name === \"string\" &&
+    JUDGMENTS.includes(r.judgment);
   const isBuzz = (b) =>
     isObject(b) &&
     typeof b.participant_id === \"string\" &&
@@ -640,7 +840,10 @@ pub fn index_html() -> String {
       !Number.isInteger(message.round_id) ||
       !PHASES.includes(message.phase) ||
       ![\"host\", \"player\", \"display\"].includes(message.self_role) ||
-      (message.self_role !== \"display\" && typeof message.self_id !== \"string\")
+      (message.self_role !== \"display\" && typeof message.self_id !== \"string\") ||
+      !(message.answerer_id === undefined || message.answerer_id === null || typeof message.answerer_id === \"string\") ||
+      !(message.excluded === undefined || (Array.isArray(message.excluded) && message.excluded.every((id) => typeof id === \"string\"))) ||
+      !(message.results === undefined || (Array.isArray(message.results) && message.results.every(isResult)))
     ) {
       log(`state message missing expected fields: ${JSON.stringify(message)}`);
       return;
@@ -691,6 +894,9 @@ pub fn index_html() -> String {
     }
     participants = new Map(message.participants.map((p) => [p.participant_id, p]));
     buzzes = message.buzzes;
+    answererId = message.answerer_id ?? null;
+    excluded = message.excluded ?? [];
+    results = message.results ?? [];
     setConnected(true);
     renderParticipants();
     renderBuzzes();
@@ -749,6 +955,9 @@ pub fn index_html() -> String {
           display_name: message.display_name,
           position: message.position,
         });
+        // 受付中の最初の BUZZ が回答者になる（#769。サーバと同じ規則で、
+        // revision の順に適用しているので取り違えない）。
+        if (phase === \"open\" && message.phase === \"locked\") answererId = message.participant_id;
         if (PHASES.includes(message.phase)) phase = message.phase;
         renderBuzzes();
         log(`buzz accepted: ${message.participant_id} (#${message.position})`);
@@ -762,6 +971,8 @@ pub fn index_html() -> String {
         roundId = message.round_id;
         buzzes = [];
         phase = \"waiting\";
+        answererId = null;
+        excluded = [];
         holdNextQuestion();
         renderBuzzes();
         log(`round reset: next question (round ${roundId})`);
@@ -773,8 +984,75 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         phase = message.phase;
+        if (phase === \"waiting\") answererId = null;
         log(`phase: ${phase}`);
         break;
+      case \"judged\":
+        if (
+          !hasPosition(message) ||
+          !isResult(message) ||
+          !PHASES.includes(message.phase)
+        ) {
+          log(`judged message missing expected fields: ${JSON.stringify(message)}`);
+          return false;
+        }
+        if (admit(message) !== \"apply\") return false;
+        results.push({
+          round_id: message.round_id,
+          participant_id: message.participant_id,
+          display_name: message.display_name,
+          judgment: message.judgment,
+        });
+        if (message.judgment === \"incorrect\") excluded.push(message.participant_id);
+        answererId = null;
+        phase = message.phase;
+        log(`judged: ${message.display_name} ${message.judgment}`);
+        break;
+      case \"answerer_changed\":
+        if (
+          !hasPosition(message) ||
+          !PHASES.includes(message.phase) ||
+          !(message.answerer_id === null || typeof message.answerer_id === \"string\")
+        ) {
+          log(`answerer_changed message missing expected fields: ${JSON.stringify(message)}`);
+          return false;
+        }
+        if (admit(message) !== \"apply\") return false;
+        answererId = message.answerer_id;
+        phase = message.phase;
+        log(`answerer: ${answererId === null ? \"none\" : nameOf(answererId)}`);
+        break;
+      case \"reopened\":
+        if (!hasPosition(message) || !Number.isInteger(message.round_id)) {
+          log(`reopened message missing expected fields: ${JSON.stringify(message)}`);
+          return false;
+        }
+        if (admit(message) !== \"apply\") return false;
+        buzzes = [];
+        answererId = null;
+        phase = \"open\";
+        renderBuzzes();
+        log(\"reopened\");
+        break;
+      case \"result_corrected\": {
+        if (
+          !hasPosition(message) ||
+          !Number.isInteger(message.round_id) ||
+          typeof message.participant_id !== \"string\" ||
+          !JUDGMENTS.includes(message.judgment)
+        ) {
+          log(`result_corrected message missing expected fields: ${JSON.stringify(message)}`);
+          return false;
+        }
+        if (admit(message) !== \"apply\") return false;
+        results = results.map((r) =>
+          r.round_id === message.round_id && r.participant_id === message.participant_id
+            ? { ...r, judgment: message.judgment }
+            : r,
+        );
+        log(`corrected: round ${message.round_id} ${message.participant_id} ${message.judgment}`);
+        break;
+      }
       case \"host_transferred\": {
         if (!hasPosition(message) || typeof message.from !== \"string\" || typeof message.to !== \"string\") {
           log(`host_transferred message missing expected fields: ${JSON.stringify(message)}`);
@@ -828,8 +1106,10 @@ pub fn index_html() -> String {
     invalid_phase: \"今の段階ではその操作はできません\",
     stale_round: \"画面が古い問題のままでした。最新の状態を表示しています\",
     session_finished: \"この部屋は終了しています\",
-    session_full: \"問題数の上限（200問）に達しました\",
-    invalid_target: \"司会を渡せるのは接続中の参加者だけです\",
+    session_full: \"問題数（200問）か判定の数（1000件）の上限に達しました\",
+    invalid_target: \"その人には操作できません（回答者が変わったか、相手が接続していません）\",
+    excluded: \"この問題では誤答になったので、もう押せません\",
+    unchanged: \"その結果はすでにその判定です\",
   };
 
   // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
@@ -954,13 +1234,13 @@ pub fn index_html() -> String {
     renderRoleView();
   }
 
-  function sendRequest(type) {
+  function sendRequest(type, extra = {}) {
     if (roundId === null) {
       log(\"not joined, ignoring \" + type);
       return;
     }
     const requestId = String(nextRequestId++);
-    if (!sendIfOpen({ type, round_id: roundId, request_id: requestId })) return;
+    if (!sendIfOpen({ type, round_id: roundId, request_id: requestId, ...extra })) return;
     pending.set(requestId, { type, roundId });
     while (pending.size > MAX_PENDING_REQUESTS) {
       pending.delete(pending.keys().next().value);
@@ -986,6 +1266,64 @@ pub fn index_html() -> String {
     // ボタンを無効にするだけでは、無効になる前に入ったクリックを止められない。
     if (nextQuestionHoldTimer !== null || hostCommandPending()) return;
     sendRequest(\"next_question\");
+  });
+  // 正誤判定（#769）。今の回答者を名指しするので、回答者が変わった後に
+  // 古い画面で押しても別の人に点が入らない。応答待ちの間は重ねて送らない。
+  const judge = (type) => {
+    if (answererId === null || hostCommandPending()) return;
+    sendRequest(type, { participant_id: answererId });
+  };
+  judgeCorrectButton.addEventListener(\"click\", () => judge(\"judge_correct\"));
+  judgeIncorrectButton.addEventListener(\"click\", () => judge(\"judge_incorrect\"));
+  nextCandidateButton.addEventListener(\"click\", () => {
+    if (!hostCommandPending()) sendRequest(\"next_candidate\");
+  });
+  reopenButton.addEventListener(\"click\", () => {
+    if (!hostCommandPending()) sendRequest(\"reopen\");
+  });
+  historyEl.addEventListener(\"click\", (event) => {
+    const data = event?.target?.dataset;
+    if (!data?.judgment || !data.participantId) return;
+    const key = `${data.roundId}:${data.participantId}`;
+    if (correctionHolds.has(key)) return;
+    correctionHolds.set(
+      key,
+      setTimeout(() => {
+        correctionHolds.delete(key);
+        renderResults();
+      }, CORRECTION_HOLD_MS),
+    );
+    renderResults();
+    sendCommand({
+      type: \"correct_result\",
+      round_id: Number(data.roundId),
+      participant_id: data.participantId,
+      judgment: data.judgment,
+    });
+  });
+  copyResultsButton.addEventListener(\"click\", () => {
+    const text = resultsText();
+    const fallback = () => {
+      resultsTextEl.value = text;
+      resultsTextEl.select?.();
+      let copied = false;
+      try {
+        copied = document.execCommand?.(\"copy\") === true;
+      } catch (_) {
+        copied = false;
+      }
+      exportResultEl.textContent = copied
+        ? \"結果をコピーしました\"
+        : \"自動でコピーできませんでした。下の欄の結果を選んでコピーしてください\";
+    };
+    const clipboard = globalThis.navigator?.clipboard;
+    if (!clipboard?.writeText) {
+      fallback();
+      return;
+    }
+    clipboard.writeText(text).then(() => {
+      exportResultEl.textContent = \"結果をコピーしました\";
+    }, fallback);
   });
   transferButton.addEventListener(\"click\", () => {
     if (!transferSelect.value) return;

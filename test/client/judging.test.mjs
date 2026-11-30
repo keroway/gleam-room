@@ -1,0 +1,330 @@
+// 正誤判定・得点・訂正・結果の書き出し（#769）。判定と得点はサーバが決め、
+// 画面は state と通知（judged / answerer_changed / reopened /
+// result_corrected）だけから回答者・順位・結果を組み立てる。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { startClient } from "./harness.mjs";
+import {
+  answererChanged,
+  buzzAccepted,
+  buzzerState,
+  judged,
+  lastSent,
+  participant,
+  participantLeft,
+  phaseChanged,
+  reopened,
+  reply,
+  result,
+  resultCorrected,
+} from "./buzzer-wire.mjs";
+
+function send(socket, message) {
+  socket.handlers.message?.({ data: JSON.stringify(message) });
+}
+
+function joinAs(client, state) {
+  client.submitJoin();
+  const socket = client.latestSocket();
+  socket.handlers.open?.();
+  send(socket, state);
+  return socket;
+}
+
+const people = [
+  participant("host", "Host", { role: "host" }),
+  participant("alice", "Alice"),
+  participant("bob", "Bob"),
+];
+
+const asHost = (overrides = {}) =>
+  buzzerState({ selfId: "host", selfRole: "host", phase: "open", participants: people, ...overrides });
+
+const asPlayer = (id, overrides = {}) =>
+  buzzerState({ selfId: id, selfRole: "player", phase: "open", participants: people, ...overrides });
+
+const JUDGE_BUTTONS = ["judge-correct", "judge-incorrect", "next-candidate", "reopen"];
+
+test("回答者が決まると司会は正解・誤答を押せて、判定は回答者を名指しする", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    const enabled = () => JUDGE_BUTTONS.filter((id) => !client.isDisabled(id));
+    assert.deepEqual(enabled(), [], "受付中に判定できる");
+
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, buzzAccepted(3, { participantId: "bob", displayName: "Bob", position: 2 }));
+    assert.match(client.textOf("phase"), /回答者：Alice/);
+    assert.deepEqual(enabled(), ["judge-correct", "judge-incorrect"]);
+
+    client.click("judge-correct");
+    const sent = lastSent(socket, "judge_correct");
+    assert.deepEqual(
+      { round: sent.round_id, who: sent.participant_id },
+      { round: 1, who: "alice" },
+    );
+    // 応答待ちの間は重ねて送らない（二重クリック）。
+    client.click("judge-correct");
+    const all = socket.sent.map((raw) => JSON.parse(raw)).filter((m) => m.type === "judge_correct");
+    assert.equal(all.length, 1, "判定を2回送った");
+
+    send(socket, reply(sent.request_id, judged(4, { participantId: "alice", displayName: "Alice", judgment: "correct" })));
+    assert.match(client.textOf("phase"), /正解：Alice/);
+    assert.deepEqual(enabled(), []);
+    assert.deepEqual(client.childTextContents("ranking"), ["1位 Alice 1点", "2位 Bob 0点"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("誤答の後は次の候補か受付し直しを選べ、次の候補が回答者になる", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, buzzAccepted(3, { participantId: "bob", displayName: "Bob", position: 2 }));
+    send(socket, judged(4, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    assert.match(client.textOf("phase"), /誤答でした/);
+    const enabled = () => JUDGE_BUTTONS.filter((id) => !client.isDisabled(id));
+    assert.deepEqual(enabled(), ["next-candidate", "reopen"]);
+
+    client.click("next-candidate");
+    assert.equal(lastSent(socket, "next_candidate").round_id, 1);
+    send(socket, reply(lastSent(socket, "next_candidate").request_id, answererChanged(5, "bob", "locked")));
+    assert.match(client.textOf("phase"), /回答者：Bob/);
+    assert.deepEqual(enabled(), ["judge-correct", "judge-incorrect"]);
+    client.click("judge-incorrect");
+    assert.equal(lastSent(socket, "judge_incorrect").participant_id, "bob");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("受付し直すと押した順が消えて受付中に戻る", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    client.click("reopen");
+    send(socket, reply(lastSent(socket, "reopen").request_id, reopened(4)));
+    assert.deepEqual(client.childTextContents("buzzes"), []);
+    assert.match(client.textOf("phase"), /受付中/);
+    // 次に押した人が回答者になる。
+    send(socket, buzzAccepted(5, { participantId: "bob", displayName: "Bob" }));
+    assert.match(client.textOf("phase"), /回答者：Bob/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("誤答した参加者はその問題では押せず、理由が分かる", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asPlayer("alice"));
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, reopened(4));
+    assert.equal(client.isDisabled("buzz"), true, "誤答したのに押せる");
+    assert.match(client.textOf("phase"), /もう押せません/);
+    // 他の参加者は押せる。
+    const other = startClient();
+    try {
+      joinAs(other, asPlayer("bob", { excluded: ["alice"], revision: 4 }));
+      assert.equal(other.isDisabled("buzz"), false);
+    } finally {
+      other.dispose();
+    }
+  } finally {
+    client.dispose();
+  }
+});
+
+test("順位は同点を同じ順位にし、退出した人の得点も判定時の名前で残す", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asPlayer("bob", {
+        phase: "waiting",
+        participants: [...people, participant("carol", "Carol")],
+        results: [
+          result(1, "alice", "Alice", "correct"),
+          result(2, "bob", "Bob", "incorrect"),
+          result(2, "carol", "Carol", "correct"),
+          result(3, "dave", "Dave", "correct"),
+          result(4, "dave", "Dave", "correct"),
+        ],
+      }),
+    );
+    // 司会は並ばない。dave は既に退出しているが得点は残る。
+    assert.deepEqual(client.childTextContents("ranking"), [
+      "1位 Dave 2点",
+      "2位 Alice 1点",
+      "2位 Carol 1点",
+      "4位 Bob 0点",
+    ]);
+    send(socket, participantLeft(2, "alice"));
+    assert.ok(client.childTextContents("ranking").includes("2位 Alice 1点"), "退出で得点が消えた");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("司会は結果の一覧から判定を訂正でき、訂正の通知で順位が変わる", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ phase: "waiting", results: [result(1, "alice", "Alice", "incorrect")] }),
+    );
+    const item = client.node("history").children[0];
+    assert.equal(item.textContent, "第1問 Alice 誤答");
+    const button = item.children[0];
+    assert.equal(button.textContent, "正解に訂正");
+    client.clickWithin("history", button);
+    const sent = lastSent(socket, "correct_result");
+    assert.deepEqual(
+      { round: sent.round_id, who: sent.participant_id, judgment: sent.judgment },
+      { round: 1, who: "alice", judgment: "correct" },
+    );
+    send(socket, resultCorrected(2, 1, "alice", "correct"));
+    assert.deepEqual(client.childTextContents("ranking")[0], "1位 Alice 1点");
+    assert.equal(client.node("history").children[0].textContent, "第1問 Alice 正解");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ phase: "waiting", results: [result(1, "alice", "Alice", "incorrect")] }),
+    );
+    client.clickWithin("history", client.node("history").children[0].children[0]);
+    send(socket, resultCorrected(2, 1, "alice", "correct"));
+    const flipped = client.node("history").children[0].children[0];
+    assert.equal(flipped.textContent, "誤答に訂正");
+    assert.equal(flipped.disabled, true, "訂正の直後に逆向きの訂正を押せる");
+    client.clickWithin("history", flipped);
+    const sent = () =>
+      socket.sent.map((raw) => JSON.parse(raw)).filter((m) => m.type === "correct_result");
+    assert.equal(sent().length, 1, "連打で逆向きの訂正を送った");
+
+    // 保留が明ければ、意図した再訂正はできる。
+    client.runTimers();
+    const again = client.node("history").children[0].children[0];
+    assert.equal(again.disabled, false);
+    client.clickWithin("history", again);
+    assert.deepEqual(sent().map((m) => m.judgment), ["correct", "incorrect"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("参加者と終了後の司会には訂正ボタンが出ない", () => {
+  for (const state of [
+    asPlayer("alice", { phase: "waiting", results: [result(1, "alice", "Alice", "correct")] }),
+    asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }),
+  ]) {
+    const client = startClient();
+    try {
+      joinAs(client, state);
+      assert.equal(client.node("history").children[0].children.length, 0);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
+function csvFrom(client) {
+  const href = client.node("export-csv").href;
+  const prefix = "data:text/csv;charset=utf-8,";
+  assert.ok(href.startsWith(prefix));
+  return decodeURIComponent(href.slice(prefix.length));
+}
+
+test("CSV は画面と同じ順位で、式に見える名前・引用符・日本語を安全に書き出す", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({
+        phase: "finished",
+        participants: [
+          participant("host", "Host", { role: "host" }),
+          participant("a", "=HYPERLINK(\"x\")"),
+          participant("b", "-1+2"),
+          participant("c", "@cmd"),
+          participant("d", "さくら, \"桜\""),
+        ],
+        results: [result(1, "d", "さくら, \"桜\"", "correct"), result(2, "a", "=HYPERLINK(\"x\")", "incorrect")],
+      }),
+    );
+    const csv = csvFrom(client);
+    assert.ok(csv.startsWith("﻿"), "BOM が無い");
+    const lines = csv.slice(1).split("\r\n");
+    assert.deepEqual(lines, [
+      '"順位","名前","得点","正解","誤答"',
+      '"1","さくら, ""桜""","1","1","0"',
+      '"2","\'-1+2","0","0","0"',
+      '"2","\'@cmd","0","0","0"',
+      '"2","\'=HYPERLINK(""x"")","0","0","1"',
+      "",
+    ]);
+    // 画面の順位と CSV の順位が一致する。
+    assert.deepEqual(
+      client.childTextContents("ranking"),
+      ["1位 さくら, \"桜\" 1点", "2位 -1+2 0点", "2位 @cmd 0点", "2位 =HYPERLINK(\"x\") 0点"],
+    );
+  } finally {
+    client.dispose();
+  }
+});
+
+test("結果をコピーでき、コピー API が無ければ選択してコピーする", () => {
+  let copied = null;
+  const client = startClient({
+    execCommand: (command) => {
+      copied = command;
+      return true;
+    },
+  });
+  try {
+    joinAs(client, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    client.click("copy-results");
+    assert.equal(copied, "copy");
+    assert.match(client.textOf("export-result"), /コピーしました/);
+    const text = client.node("results-text").value;
+    assert.match(text, /1位 Alice 1点（正解1・誤答0）/);
+    assert.match(text, /第1問 Alice 正解/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
+  const client = startClient({ pathname: "/r/K7M2QX/display" });
+  try {
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    send(
+      socket,
+      buzzerState({
+        selfId: null,
+        selfRole: "display",
+        participants: people,
+        results: [result(1, "bob", "Bob", "correct")],
+      }),
+    );
+    assert.equal(client.node("results").hidden, false);
+    assert.equal(client.node("export").hidden, true);
+    assert.deepEqual(client.childTextContents("ranking"), ["1位 Bob 1点", "2位 Alice 0点"]);
+    send(socket, phaseChanged(2, "finished"));
+    assert.match(client.textOf("phase"), /終了しました/);
+  } finally {
+    client.dispose();
+  }
+});

@@ -316,13 +316,18 @@ pub fn encode_state_test() {
         Participant(ParticipantId("p1"), "Alice", True, protocol.PlayerRole),
       ],
       buzzes: [BuzzResult(ParticipantId("p1"), "Alice", 1)],
+      answerer_id: Some(ParticipantId("p1")),
+      excluded: [ParticipantId("p2")],
+      results: [
+        protocol.JudgedAnswer(1, ParticipantId("p2"), "Bob", protocol.Incorrect),
+      ],
       resume_token: None,
       created_room_id: None,
       host_token: None,
     )
 
   assert protocol.encode_server_message(message)
-    == "{\"type\":\"state\",\"protocol_version\":2,\"room_instance_id\":\"i1\",\"self_role\":\"player\",\"round_id\":2,\"revision\":7,\"phase\":\"open\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"connected\":true,\"role\":\"player\"}],\"buzzes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"position\":1}],\"self_id\":\"p1\"}"
+    == "{\"type\":\"state\",\"protocol_version\":2,\"room_instance_id\":\"i1\",\"self_role\":\"player\",\"round_id\":2,\"revision\":7,\"phase\":\"open\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"connected\":true,\"role\":\"player\"}],\"buzzes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"position\":1}],\"answerer_id\":\"p1\",\"excluded\":[\"p2\"],\"results\":[{\"round_id\":1,\"participant_id\":\"p2\",\"display_name\":\"Bob\",\"judgment\":\"incorrect\"}],\"self_id\":\"p1\"}"
 }
 
 pub fn encode_participant_joined_test() {
@@ -391,6 +396,9 @@ pub fn encode_state_for_a_display_test() {
       phase: protocol.Waiting,
       participants: [],
       buzzes: [],
+      answerer_id: None,
+      excluded: [],
+      results: [],
       resume_token: None,
       created_room_id: None,
       host_token: None,
@@ -452,6 +460,9 @@ pub fn encode_state_for_the_creator_test() {
       phase: protocol.Waiting,
       participants: [],
       buzzes: [],
+      answerer_id: None,
+      excluded: [],
+      results: [],
       resume_token: Some("r"),
       created_room_id: Some("ABC234"),
       host_token: Some("h"),
@@ -461,4 +472,78 @@ pub fn encode_state_for_the_creator_test() {
     protocol.encode_server_message(message),
     ",\"resume_token\":\"r\",\"room_id\":\"ABC234\",\"host_token\":\"h\"}",
   )
+}
+
+// --- #769: 正誤判定・訂正 ---
+
+pub fn decode_judging_commands_test() {
+  assert protocol.decode_client_message(
+      "{\"type\":\"judge_correct\",\"round_id\":2,\"participant_id\":\"p1\",\"request_id\":\"r1\"}",
+    )
+    == Ok(protocol.JudgeCorrect(2, ParticipantId("p1"), Some("r1")))
+  assert protocol.decode_client_message(
+      "{\"type\":\"judge_incorrect\",\"round_id\":2,\"participant_id\":\"p1\"}",
+    )
+    == Ok(protocol.JudgeIncorrect(2, ParticipantId("p1"), None))
+  assert protocol.decode_client_message(
+      "{\"type\":\"next_candidate\",\"round_id\":2}",
+    )
+    == Ok(protocol.NextCandidate(2, None))
+  assert protocol.decode_client_message("{\"type\":\"reopen\",\"round_id\":2}")
+    == Ok(protocol.Reopen(2, None))
+  assert protocol.decode_client_message(
+      "{\"type\":\"correct_result\",\"round_id\":1,\"participant_id\":\"p1\",\"judgment\":\"incorrect\",\"request_id\":\"r2\"}",
+    )
+    == Ok(protocol.CorrectResult(
+      1,
+      ParticipantId("p1"),
+      protocol.Incorrect,
+      Some("r2"),
+    ))
+}
+
+pub fn decode_judging_commands_reject_bad_fields_test() {
+  let assert Error(ProtocolError(code: "invalid_message", ..)) =
+    protocol.decode_client_message(
+      "{\"type\":\"correct_result\",\"round_id\":1,\"participant_id\":\"p1\",\"judgment\":\"maybe\"}",
+    )
+  let assert Error(ProtocolError(code: "invalid_message", ..)) =
+    protocol.decode_client_message(
+      "{\"type\":\"judge_correct\",\"round_id\":1,\"participant_id\":\"\"}",
+    )
+  let assert Error(ProtocolError(code: "invalid_message", ..)) =
+    protocol.decode_client_message(
+      "{\"type\":\"judge_correct\",\"round_id\":1}",
+    )
+}
+
+pub fn encode_judging_events_test() {
+  assert protocol.encode_server_message(protocol.Judged(
+      "i1",
+      5,
+      2,
+      ParticipantId("p1"),
+      "Alice",
+      protocol.Correct,
+      protocol.Waiting,
+    ))
+    == "{\"type\":\"judged\",\"room_instance_id\":\"i1\",\"revision\":5,\"round_id\":2,\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"judgment\":\"correct\",\"phase\":\"waiting\"}"
+  assert protocol.encode_server_message(protocol.AnswererChanged(
+      "i1",
+      6,
+      2,
+      None,
+      protocol.Open,
+    ))
+    == "{\"type\":\"answerer_changed\",\"room_instance_id\":\"i1\",\"revision\":6,\"round_id\":2,\"answerer_id\":null,\"phase\":\"open\"}"
+  assert protocol.encode_server_message(protocol.Reopened("i1", 7, 2))
+    == "{\"type\":\"reopened\",\"room_instance_id\":\"i1\",\"revision\":7,\"round_id\":2}"
+  assert protocol.encode_server_message(protocol.ResultCorrected(
+      "i1",
+      8,
+      1,
+      ParticipantId("p1"),
+      protocol.Incorrect,
+    ))
+    == "{\"type\":\"result_corrected\",\"room_instance_id\":\"i1\",\"revision\":8,\"round_id\":1,\"participant_id\":\"p1\",\"judgment\":\"incorrect\"}"
 }

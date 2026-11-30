@@ -1486,3 +1486,67 @@ pub fn ws_host_resumes_with_the_host_token_test() {
   let _ = again_buffer
   tcp_close(again)
 }
+
+/// `type` の通知が届くまで読み進める（間に届く他の通知は読み捨てる）。
+fn recv_until_type(
+  socket: TcpSocket,
+  buffer: BitArray,
+  message_type: String,
+) -> #(String, BitArray) {
+  let #(text, buffer) = recv_text_message(socket, buffer)
+  case string.contains(text, "\"type\":\"" <> message_type <> "\"") {
+    True -> #(text, buffer)
+    False -> recv_until_type(socket, buffer, message_type)
+  }
+}
+
+/// 司会が回答者を正解と判定すると、全員に judged が届き、あとから見た
+/// state の results にも残る。参加者が判定を送っても forbidden（#769）。
+pub fn ws_host_judges_the_answerer_and_everyone_sees_the_result_test() {
+  let port = start_buzzer_server()
+  let #(host, host_buffer) = handshake(port, 50)
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let #(room_code, host_buffer) = create_and_drain(host, host_buffer, "Host")
+  send_client_message(alice, join_message(room_code, "Alice"))
+  let #(joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let alice_id = string_field(joined, "self_id")
+  let #(_, host_buffer) =
+    recv_until_type(host, host_buffer, "participant_joined")
+
+  let host_buffer = host_opens(host, host_buffer, 1)
+  send_client_message(alice, with_request_id("buzz", 1, "b1"))
+  let #(_, alice_buffer) = recv_until_type(alice, alice_buffer, "reply")
+  let #(buzzed, host_buffer) =
+    recv_until_type(host, host_buffer, "buzz_accepted")
+  assert string.contains(buzzed, "\"phase\":\"locked\"")
+
+  let judge = fn(id: String, request_id: String) {
+    json.object([
+      #("type", json.string("judge_correct")),
+      #("round_id", json.int(1)),
+      #("participant_id", json.string(id)),
+      #("request_id", json.string(request_id)),
+    ])
+  }
+  send_client_message(alice, judge(alice_id, "a1"))
+  let #(rejected, alice_buffer) = recv_until_type(alice, alice_buffer, "reply")
+  assert string.contains(rejected, "\"code\":\"forbidden\"")
+
+  send_client_message(host, judge(alice_id, "h1"))
+  let #(reply, _host_buffer) = recv_until_type(host, host_buffer, "reply")
+  assert string.contains(reply, "\"type\":\"judged\"")
+  assert string.contains(reply, "\"judgment\":\"correct\"")
+  let #(seen, alice_buffer) = recv_until_type(alice, alice_buffer, "judged")
+  assert string.contains(seen, "\"participant_id\":\"" <> alice_id <> "\"")
+
+  send_client_message(alice, json.object([#("type", json.string("sync"))]))
+  let #(state, _alice_buffer) = recv_until_type(alice, alice_buffer, "state")
+  assert string.contains(
+    state,
+    "\"results\":[{\"round_id\":1,\"participant_id\":\""
+      <> alice_id
+      <> "\",\"display_name\":\"Alice\",\"judgment\":\"correct\"}]",
+  )
+  tcp_close(alice)
+  tcp_close(host)
+}

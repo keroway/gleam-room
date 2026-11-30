@@ -372,18 +372,72 @@ fn handle_text(
                 request_id,
                 fn(by) { room.NextQuestion(by, round_id) },
               )
+            Ok(protocol.JudgeCorrect(round_id, target, request_id)) ->
+              handle_host_command(
+                state,
+                connection,
+                "judge_correct",
+                request_id,
+                fn(by) {
+                  room.JudgeCorrect(
+                    by,
+                    round_id,
+                    to_room_participant_id(target),
+                  )
+                },
+              )
+            Ok(protocol.JudgeIncorrect(round_id, target, request_id)) ->
+              handle_host_command(
+                state,
+                connection,
+                "judge_incorrect",
+                request_id,
+                fn(by) {
+                  room.JudgeIncorrect(
+                    by,
+                    round_id,
+                    to_room_participant_id(target),
+                  )
+                },
+              )
+            Ok(protocol.NextCandidate(round_id, request_id)) ->
+              handle_host_command(
+                state,
+                connection,
+                "next_candidate",
+                request_id,
+                fn(by) { room.NextCandidate(by, round_id) },
+              )
+            Ok(protocol.Reopen(round_id, request_id)) ->
+              handle_host_command(
+                state,
+                connection,
+                "reopen",
+                request_id,
+                fn(by) { room.Reopen(by, round_id) },
+              )
+            Ok(protocol.CorrectResult(round_id, target, judgment, request_id)) ->
+              handle_host_command(
+                state,
+                connection,
+                "correct_result",
+                request_id,
+                fn(by) {
+                  room.CorrectResult(
+                    by,
+                    round_id,
+                    to_room_participant_id(target),
+                    to_room_judgment(judgment),
+                  )
+                },
+              )
             Ok(protocol.TransferHost(to, request_id)) ->
               handle_host_command(
                 state,
                 connection,
                 "transfer_host",
                 request_id,
-                fn(by) {
-                  room.TransferHost(
-                    by,
-                    room.participant_id(wire.participant_id_to_string(to)),
-                  )
-                },
+                fn(by) { room.TransferHost(by, to_room_participant_id(to)) },
               )
             Ok(protocol.EndSession(request_id)) ->
               handle_host_command(
@@ -987,6 +1041,9 @@ fn snapshot_message(
     phase: to_wire_phase(snapshot.phase),
     participants: list.map(snapshot.participants, to_wire_participant),
     buzzes: list.map(snapshot.buzzes, to_wire_buzz_result),
+    answerer_id: option.map(snapshot.answerer, to_wire_participant_id),
+    excluded: list.map(snapshot.excluded, to_wire_participant_id),
+    results: list.map(snapshot.results, to_wire_judged_answer),
     resume_token:,
     created_room_id:,
     host_token:,
@@ -1068,6 +1125,10 @@ pub fn buzz_reject_code_and_message(
     )
     room.BuzzSessionFinished -> session_finished_error
     room.HostCannotBuzz -> #("forbidden", forbidden_message)
+    room.Excluded -> #(
+      "excluded",
+      "You answered this question incorrectly and cannot buzz again in it.",
+    )
   }
 }
 
@@ -1086,12 +1147,13 @@ pub fn command_reject_code_and_message(
     room.SessionFinished -> session_finished_error
     room.SessionFull -> #(
       "session_full",
-      "This session has reached its question limit.",
+      "This session has reached its question or result limit.",
     )
     room.InvalidTarget -> #(
       "invalid_target",
-      "The host role can only be given to a connected player.",
+      "That participant cannot be the target of this command.",
     )
+    room.Unchanged -> #("unchanged", "The result already has that judgment.")
     room.CommandNotJoined -> #("not_joined", not_joined_message)
   }
 }
@@ -1596,7 +1658,65 @@ pub fn room_event_to_server_message(
     room.LeaveRejected(_, _) -> None
     room.BuzzRejected(_, _) -> None
     room.CommandRejected(_) -> None
+    room.Judged(round_id, id, display_name, judgment, phase, revision) ->
+      Some(protocol.Judged(
+        instance_id,
+        revision,
+        round_id,
+        to_wire_participant_id(id),
+        display_name,
+        to_wire_judgment(judgment),
+        to_wire_phase(phase),
+      ))
+    room.AnswererChanged(round_id, answerer, phase, revision) ->
+      Some(protocol.AnswererChanged(
+        instance_id,
+        revision,
+        round_id,
+        option.map(answerer, to_wire_participant_id),
+        to_wire_phase(phase),
+      ))
+    room.Reopened(round_id, revision) ->
+      Some(protocol.Reopened(instance_id, revision, round_id))
+    room.ResultCorrected(round_id, id, judgment, revision) ->
+      Some(protocol.ResultCorrected(
+        instance_id,
+        revision,
+        round_id,
+        to_wire_participant_id(id),
+        to_wire_judgment(judgment),
+      ))
   }
+}
+
+fn to_room_participant_id(id: wire.ParticipantId) -> room.ParticipantId {
+  room.participant_id(wire.participant_id_to_string(id))
+}
+
+fn to_room_judgment(judgment: protocol.Judgment) -> room.Judgment {
+  case judgment {
+    protocol.Correct -> room.Correct
+    protocol.Incorrect -> room.Incorrect
+  }
+}
+
+/// Converts a domain `Judgment` to its wire representation (#769).
+pub fn to_wire_judgment(judgment: room.Judgment) -> protocol.Judgment {
+  case judgment {
+    room.Correct -> protocol.Correct
+    room.Incorrect -> protocol.Incorrect
+  }
+}
+
+pub fn to_wire_judged_answer(
+  record: room.JudgmentRecord,
+) -> protocol.JudgedAnswer {
+  protocol.JudgedAnswer(
+    round_id: record.round_id,
+    participant_id: to_wire_participant_id(record.participant_id),
+    display_name: record.display_name,
+    judgment: to_wire_judgment(record.judgment),
+  )
 }
 
 /// Converts a domain `Participant` to its wire representation. Pure and
