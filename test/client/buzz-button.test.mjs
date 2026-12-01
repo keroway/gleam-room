@@ -78,6 +78,7 @@ test("BUZZ が拒否されたらボタンが有効に戻る（rate_limited な�
     const { request_id } = lastSent(socket, "buzz");
     send(socket, reply(request_id, error("rate_limited")));
     assert.equal(client.isDisabled("buzz"), false, "拒否後もボタンが無効のまま");
+    assert.match(client.textOf("notice"), /少し待って/, "拒否理由が操作欄に出ていない（#782）");
   } finally {
     client.dispose();
   }
