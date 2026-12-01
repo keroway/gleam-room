@@ -685,6 +685,7 @@ pub fn index_html() -> String {
 
   // 司会を渡せるのは接続中の参加者だけ（サーバも同じ条件で確かめる）。
   let transferCleared = false;
+  let transferRunning = false;
   function renderTransferTargets(running) {
     const previous = transferSelect.value;
     const targets = [...participants.values()].filter(
@@ -710,6 +711,7 @@ pub fn index_html() -> String {
     if (transferCleared) transferSelect.value = \"\";
     else if (targets.some((p) => p.participant_id === previous)) transferSelect.value = previous;
     else transferSelect.value = targets[0]?.participant_id ?? \"\";
+    transferRunning = running;
     transferButton.disabled = !running || transferSelect.value === \"\";
   }
 
@@ -1366,6 +1368,9 @@ pub fn index_html() -> String {
     clipboard.writeText(text).then(() => {
       exportResultEl.textContent = \"結果をコピーしました\";
     }, fallback);
+  });
+  transferSelect.addEventListener(\"change\", () => {
+    transferButton.disabled = !transferRunning || transferSelect.value === \"\";
   });
   transferButton.addEventListener(\"click\", () => {
     if (!transferSelect.value) return;

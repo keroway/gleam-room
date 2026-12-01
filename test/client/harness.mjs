@@ -222,6 +222,10 @@ export function startClient({
     click(id) {
       listeners.get(`${id}:click`)?.();
     },
+    /// 指定した id の要素の change リスナーを発火させる。
+    change(id) {
+      listeners.get(`${id}:change`)?.();
+    },
     /// 親要素に付けた click リスナーを、子要素 `target` が押されたものとして
     /// 発火させる（イベント委譲、#769 の判定の訂正ボタン）。
     clickWithin(id, target) {
