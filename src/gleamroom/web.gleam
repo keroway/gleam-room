@@ -668,22 +668,32 @@ pub fn index_html() -> String {
   }
 
   // 司会を渡せるのは接続中の参加者だけ（サーバも同じ条件で確かめる）。
+  let transferCleared = false;
   function renderTransferTargets(running) {
     const previous = transferSelect.value;
     const targets = [...participants.values()].filter(
       (p) => p.role !== \"host\" && p.connected !== false,
     );
-    transferSelect.replaceChildren(
-      ...targets.map((p) => {
-        const option = document.createElement(\"option\");
-        option.value = p.participant_id;
-        option.textContent = p.display_name;
-        return option;
-      }),
-    );
-    if (targets.some((p) => p.participant_id === previous)) transferSelect.value = previous;
+    // 選んだ相手が候補から外れたら別の人へ切り替えず、選び直されるまで未選択にする。
+    const lostSelection = (transferCleared || previous !== \"\") && !targets.some((p) => p.participant_id === previous);
+    transferCleared = lostSelection && targets.length > 0;
+    const options = targets.map((p) => {
+      const option = document.createElement(\"option\");
+      option.value = p.participant_id;
+      option.textContent = p.display_name;
+      return option;
+    });
+    if (transferCleared) {
+      const placeholder = document.createElement(\"option\");
+      placeholder.value = \"\";
+      placeholder.textContent = \"（相手を選んでください）\";
+      options.unshift(placeholder);
+    }
+    transferSelect.replaceChildren(...options);
+    if (transferCleared) transferSelect.value = \"\";
+    else if (targets.some((p) => p.participant_id === previous)) transferSelect.value = previous;
     else transferSelect.value = targets[0]?.participant_id ?? \"\";
-    transferButton.disabled = !running || targets.length === 0;
+    transferButton.disabled = !running || transferSelect.value === \"\";
   }
 
   function hostCommandPending() {
