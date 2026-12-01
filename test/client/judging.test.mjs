@@ -240,6 +240,23 @@ test("誤答の直後に正解へ訂正しても、進行欄は誤答のまま�
   }
 });
 
+test("誤答を正解に訂正したあと次の候補も正解にしたら、進行欄は正解者を全員表示する（#787）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, buzzAccepted(3, { participantId: "bob", displayName: "Bob", position: 2 }));
+    send(socket, judged(4, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, resultCorrected(5, 1, "alice", "correct"));
+    send(socket, answererChanged(6, "bob", "locked"));
+    assert.match(client.textOf("phase"), /回答者：Bob/);
+    send(socket, judged(7, { participantId: "bob", displayName: "Bob", judgment: "correct" }));
+    assert.match(client.textOf("phase"), /正解：Alice、Bob/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
   const client = startClient();
   try {
