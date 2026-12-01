@@ -58,7 +58,7 @@ Browser clients
 
 A room should conceptually map to one supervised BEAM process. Transport concerns must stay separate from room-domain logic so the room state machine can be tested without WebSocket connections.
 
-See [`docs/architecture.md`](docs/architecture.md), [`docs/mvp.md`](docs/mvp.md), and [`docs/adr/`](docs/adr/) for the current design decisions.
+See [`docs/architecture.md`](docs/architecture.md), [`docs/mvp.md`](docs/mvp.md), and [`docs/adr/`](docs/adr/) for the current design decisions, and [`docs/operations.md`](docs/operations.md) for running a trial server.
 
 ADRs 0004-0007 were **written after the fact** for decisions taken during early
 development (supervision, synchronous calls, room lifetime, monitor vs link).
@@ -71,7 +71,8 @@ decision; see #89 for how the gap was found.
 gleam build   # compile
 gleam test    # run unit tests
 gleam format  # format source
-gleam run     # start the HTTP server (default port 4000, override with PORT)
+gleam run     # start the HTTP server (default port 4000, override with PORT;
+              # loopback only unless BIND is set, e.g. BIND=0.0.0.0)
               # MAX_ROOMS (default 1000) applies independently to the buzzer
               # and poker registries, so the process-wide effective ceiling
               # is up to 2x MAX_ROOMS
@@ -192,10 +193,9 @@ the full MVP acceptance scenario from
 
 The invite URL and QR code use the host in the address bar, so a page opened
 at `localhost` invites to `localhost`, which a phone cannot reach. The server
-also listens on the loopback interface only (Mist's default), so scanning the
-QR code with a phone needs a temporary local change that binds a LAN-reachable
-interface (e.g. adding `|> mist.bind("0.0.0.0")` next to `mist.port` in
-`src/gleamroom.gleam`; do not commit it). Allow incoming connections for
+also listens on the loopback interface only by default, so scanning the QR
+code with a phone needs `BIND=0.0.0.0 gleam run` (#770; see
+[`docs/operations.md`](docs/operations.md) for all settings). Allow incoming connections for
 `beam.smp` if the OS firewall asks, then open the page on the computer at its
 LAN address (e.g. `http://192.168.1.10:4000/`) before creating the room. Over
 plain `http` on a LAN address the browser offers no clipboard API; the copy

@@ -25,7 +25,30 @@ pub const default_heartbeat_interval_ms = 30_000
 /// 未確認事項として残した設計判断）。ここで防ぎたいのは「ブラウザ経由で、
 /// 訪問者の意図しないオリジンから接続される」ことに限定する。
 pub fn origin_allowed(req: Request(Connection)) -> Bool {
-  origin_header_allowed(request.get_header(req, "origin"), req.host)
+  // `req.host` は IPv6 リテラル(`[::1]:4000`)でコロン分割に巻き込まれうるため、
+  // 生の `Host` ヘッダから自前でホスト部を取り出す。無ければ `req.host` に戻す。
+  let host = case request.get_header(req, "host") {
+    Ok(raw) -> host_part(raw)
+    Error(Nil) -> req.host
+  }
+  origin_header_allowed(request.get_header(req, "origin"), host)
+}
+
+/// `Host` ヘッダ値からポートを除いたホスト部を返す。IPv6 リテラルは
+/// `uri.parse` が返す形に合わせて角括弧を外す。
+pub fn host_part(raw: String) -> String {
+  case string.starts_with(raw, "[") {
+    True ->
+      case string.split_once(raw, "]") {
+        Ok(#(inside, _port)) -> string.drop_start(inside, 1)
+        Error(Nil) -> raw
+      }
+    False ->
+      case string.split_once(raw, ":") {
+        Ok(#(name, _port)) -> name
+        Error(Nil) -> raw
+      }
+  }
 }
 
 /// `origin_allowed` の本体。`Request(Connection)` に依存しない形へ切り出した

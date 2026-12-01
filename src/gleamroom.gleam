@@ -1,5 +1,7 @@
 import envoy
 import gleam/bytes_tree
+import gleam/dynamic.{type Dynamic}
+import gleam/erlang/charlist.{type Charlist}
 import gleam/erlang/process.{type Subject}
 import gleam/http.{Get, Head}
 import gleam/http/request.{type Request}
@@ -21,6 +23,9 @@ import logging
 import mist.{type Connection, type ResponseData}
 
 const default_port = 4000
+
+/// mist の既定と同じ。ループバックだけで待ち受け、同じ端末からしか届かない。
+const default_bind = "localhost"
 
 /// docs/architecture.md の「Supervision and lifecycle」が示す構成を実際に組む（#23）。
 ///
@@ -57,17 +62,20 @@ pub fn main() -> Nil {
   // trap_exits で受け止めて exit を明示的にログしてから終了させる。
   process.trap_exits(True)
 
+  let bind = read_bind()
   let port = read_port()
   let max_rooms = read_max_rooms()
 
-  case start(port, max_rooms) {
+  case start_on(bind, port, max_rooms) {
     Ok(#(started, _registry_subject, _poker_registry_subject)) -> {
       // 正常系こそ port/max_rooms をログに残す（#519）。以前は不正値のときの
       // 警告だけがログに現れ、正しく起動できた場合は実際に何のポート・
       // 上限で動いているかログから判別できなかった。
       logging.log(
         logging.Info,
-        "gleamroom started: port="
+        "gleamroom started: bind="
+          <> bind
+          <> " port="
           <> int.to_string(port)
           <> " max_rooms="
           <> int.to_string(max_rooms),
@@ -158,6 +166,23 @@ pub fn start(
   ),
   actor.StartError,
 ) {
+  start_on(default_bind, port, max_rooms)
+}
+
+/// `start` の、待ち受けるインターフェースを指定する版（#770）。`main` は
+/// `BIND` 環境変数の値（`read_bind`）を渡す。
+pub fn start_on(
+  bind: String,
+  port: Int,
+  max_rooms: Int,
+) -> Result(
+  #(
+    actor.Started(supervisor.Supervisor),
+    Subject(registry.Message),
+    Subject(poker_registry.Message),
+  ),
+  actor.StartError,
+) {
   // 名前を経由することで、registry が再起動しても HTTP ハンドラは
   // 現行のプロセスへ届く（起動時の subject を握らない）。
   let registry_name = process.new_name("gleamroom_registry")
@@ -172,6 +197,7 @@ pub fn start(
     mist.supervised(
       handle_request(_, registry_subject, poker_registry_subject)
       |> mist.new
+      |> mist.bind(bind)
       |> mist.port(port),
     ),
   )
@@ -549,6 +575,41 @@ pub fn read_port() -> Int {
       }
   }
 }
+
+/// `BIND` 環境変数から待ち受けるインターフェースを読む（#770）。
+///
+/// 既定はループバックのみ（mist の既定と同じ）。スマホの実機確認や
+/// コンテナでの公開では `BIND=0.0.0.0` のように指定する。以前はこれが
+/// 環境変数で変えられず、コードを一時的に書き換える必要があった。
+///
+/// `read_port` と同じ方針: 未設定は静かに既定値、不正値は警告して既定値。
+/// 不正な値をそのまま `mist.bind` に渡すと起動時に panic するため、
+/// `localhost` か IP アドレスとして解釈できる値だけを通す。既定値へ倒すのは
+/// 意図せず外部に公開しない側だからでもある。
+pub fn read_bind() -> String {
+  case envoy.get("BIND") {
+    Error(Nil) -> default_bind
+    Ok("localhost") -> "localhost"
+    Ok(raw) ->
+      case parse_address(charlist.from_string(raw)) {
+        Ok(_) -> raw
+        Error(_) -> {
+          logging.log(
+            logging.Warning,
+            "BIND="
+              <> raw
+              <> " は IP アドレスとして解釈できません。既定の "
+              <> default_bind
+              <> " で起動します。",
+          )
+          default_bind
+        }
+      }
+  }
+}
+
+@external(erlang, "inet", "parse_address")
+fn parse_address(address: Charlist) -> Result(Dynamic, Dynamic)
 
 /// `MAX_ROOMS` 環境変数から room 数上限を読む（#352）。
 ///
