@@ -8,6 +8,7 @@ import {
   answererChanged,
   buzzAccepted,
   buzzerState,
+  error,
   judged,
   lastSent,
   participant,
@@ -72,6 +73,29 @@ test("回答者が決まると司会は正解・誤答を押せて、判定は�
     assert.match(client.textOf("phase"), /正解：Alice/);
     assert.deepEqual(enabled(), []);
     assert.deepEqual(client.childTextContents("ranking"), ["1位 Alice 1点", "2位 Bob 0点"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("レート制限で拒否された判定の再試行が成功したら、拒否の案内を消す（#786）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+
+    client.click("judge-correct");
+    const first = lastSent(socket, "judge_correct");
+    send(socket, reply(first.request_id, error("rate_limited")));
+    assert.match(client.textOf("notice"), /少し待って/, "拒否直後に理由が読めない");
+    assert.equal(client.isDisabled("judge-correct"), false);
+
+    client.click("judge-correct");
+    const retry = lastSent(socket, "judge_correct");
+    assert.notEqual(retry.request_id, first.request_id);
+    send(socket, reply(retry.request_id, judged(3, { participantId: "alice", displayName: "Alice", judgment: "correct" })));
+    assert.match(client.textOf("phase"), /正解：Alice/);
+    assert.equal(client.textOf("notice"), "", "成功後も拒否の案内が残っている");
   } finally {
     client.dispose();
   }
