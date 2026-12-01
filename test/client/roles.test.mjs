@@ -206,6 +206,26 @@ test("司会を渡せる相手は接続中の参加者だけで、選んだ相�
   }
 });
 
+test("選んだ移譲先が切断したら未選択になり、別の相手へ送らず選び直すまで押せない", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    client.node("transfer-target").value = "bob";
+    send(socket, { type: "participant_disconnected", room_instance_id: INSTANCE, revision: 2, participant_id: "bob" });
+    assert.equal(client.node("transfer-target").value, "");
+    assert.equal(client.isDisabled("transfer-host"), true);
+    client.click("transfer-host");
+    assert.equal(lastSent(socket, "transfer_host"), undefined);
+    send(socket, { type: "participant_reconnected", room_instance_id: INSTANCE, revision: 3, participant_id: "bob" });
+    client.node("transfer-target").value = "alice";
+    send(socket, { type: "participant_reconnected", room_instance_id: INSTANCE, revision: 4, participant_id: "bob" });
+    assert.equal(client.node("transfer-target").value, "alice");
+    assert.equal(client.isDisabled("transfer-host"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("司会を渡すと参加者になり、保存していた司会 token を消す", () => {
   const storage = {
     [RESUME_KEY]: JSON.stringify({
