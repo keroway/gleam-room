@@ -1148,8 +1148,10 @@ pub fn index_html() -> String {
   };
 
   // この参加を終える。保存した token を消し、自動再接続もしない。
+  // 会場表示は参加者ではなく token も持たない。同じタブに残る参加用の保存情報
+  // （別の部屋のもの）は消さない（#791）。
   function endParticipation(statusText, state) {
-    clearResume();
+    if (!displayMode) clearResume();
     clearJoinTimer();
     stopPing();
     cancelReconnect();
@@ -1185,11 +1187,14 @@ pub fn index_html() -> String {
     if (message.code === \"room_not_found\") {
       // 部屋は終わっているか、コードが違う（#767）。無断で作り直さないので、
       // 新しく作る導線を出す。
+      // 会場表示では作成フォームを出せないので、作れるとは案内しない（#791）。
       endParticipation(
-        \"この部屋は見つかりません。終了したか、URL・部屋コードが違います。新しく部屋を作ることもできます\",
+        displayMode
+          ? \"この部屋は見つかりません。終了したか、URL・部屋コードが違います\"
+          : \"この部屋は見つかりません。終了したか、URL・部屋コードが違います。新しく部屋を作ることもできます\",
         \"disconnected\",
       );
-      createForm.hidden = false;
+      if (!displayMode) createForm.hidden = false;
       return;
     }
     // room_full/room_unavailable/room_busy/client_outdated 等の接続レベルの

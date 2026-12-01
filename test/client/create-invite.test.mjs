@@ -216,6 +216,40 @@ test("room_not_found は理由を出し、再接続せず、部屋を作る導�
   }
 });
 
+test("会場表示で部屋が見つからなくても、同じタブの参加情報は消さず、元の招待 URL で resume する", () => {
+  const entry = {
+    room_id: CODE,
+    display_name: "N",
+    room_instance_id: INSTANCE,
+    resume_token: RESUME_TOKEN,
+    host_token: HOST_TOKEN,
+  };
+  const storage = { [RESUME_KEY]: JSON.stringify(entry) };
+  const display = startClient({ pathname: "/r/MISSING/display", storage });
+  let remaining = {};
+  try {
+    const socket = display.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).type, "watch");
+    send(socket, { type: "error", code: "room_not_found", message: "x" });
+    assert.match(display.textOf("status"), /この部屋は見つかりません/);
+    assert.doesNotMatch(display.textOf("status"), /作ることもできます/);
+    assert.equal(display.storage.get(RESUME_KEY), JSON.stringify(entry));
+    remaining = Object.fromEntries(display.storage);
+  } finally {
+    display.dispose();
+  }
+  const back = startClient({ pathname: `/r/${CODE}`, storage: remaining });
+  try {
+    assert.equal(back.sockets.length, 1);
+    const socket = back.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).type, "resume");
+  } finally {
+    back.dispose();
+  }
+});
+
 for (const [code, pattern] of [
   ["room_full", /満員/],
   ["room_unavailable", /混み合って/],
