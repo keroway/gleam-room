@@ -181,6 +181,28 @@ test("部屋の終了は2回押して確定する", () => {
   }
 });
 
+test("レート制限で拒否された部屋の終了を再試行して成功したら、拒否の案内を消す（#797）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    client.click("end-session");
+    client.click("end-session");
+    const first = lastSent(socket, "end_session");
+    send(socket, reply(first.request_id, error("rate_limited")));
+    assert.match(client.textOf("notice"), /少し待って/, "拒否直後に理由が読めない");
+
+    client.click("end-session");
+    client.click("end-session");
+    const retry = lastSent(socket, "end_session");
+    assert.notEqual(retry.request_id, first.request_id);
+    send(socket, reply(retry.request_id, phaseChanged(2, "finished")));
+    assert.match(client.textOf("phase"), /終了しました/);
+    assert.equal(client.textOf("notice"), "", "成功後も拒否の案内が残っている");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("終了した部屋では参加者も押せない", () => {
   const client = startClient();
   try {
