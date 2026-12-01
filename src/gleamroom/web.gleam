@@ -1157,9 +1157,13 @@ pub fn index_html() -> String {
 
   // この参加を終える。保存した token を消し、自動再接続もしない。
   // 会場表示は参加者ではなく token も持たない。同じタブに残る参加用の保存情報
-  // （別の部屋のもの）は消さない（#791）。
+  // （別の部屋のもの）は消さない（#791）。参加フォームから別の部屋への join が
+  // 失敗したときも、保存情報が今回終える部屋のものでなければ消さない（#800）。
   function endParticipation(statusText, state) {
-    if (!displayMode) clearResume();
+    if (!displayMode) {
+      const saved = loadResume();
+      if (saved && lastJoin && saved.room_id === lastJoin.roomId) clearResume();
+    }
     clearJoinTimer();
     stopPing();
     cancelReconnect();
