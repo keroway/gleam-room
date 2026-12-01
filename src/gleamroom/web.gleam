@@ -290,7 +290,18 @@ pub fn index_html() -> String {
   // 書けない環境でも、再読み込みをまたがない自動再接続では resume で戻れる。
   let memoryResume = null;
 
+  // サーバーは部屋コードを trim して大文字化する。保存値・比較も同じ規則にそろえ、
+  // 小文字で保存済みの参加も同じ部屋として扱う（#804）。
+  function normalizeRoomId(roomId) {
+    return roomId.trim().toUpperCase();
+  }
+
   function loadResume() {
+    const saved = loadResumeRaw();
+    return saved === null ? null : { ...saved, room_id: normalizeRoomId(saved.room_id) };
+  }
+
+  function loadResumeRaw() {
     // 同じページで取得した参加情報を優先する。保存に失敗したとき、別の部屋の
     // 古い保存値で新規参加に戻らないため（#796）。ページ初期化時は null なので保存値を使う。
     if (memoryResume !== null) return memoryResume;
@@ -335,11 +346,11 @@ pub fn index_html() -> String {
     // 会場表示は参加者にならず、token も持たない（#768）。
     if (displayMode) return { type: \"watch\", v: PROTOCOL_VERSION, room_id: roomId };
     const saved = loadResume();
-    if (saved && saved.room_id === roomId && saved.display_name === displayName) {
+    if (saved && saved.room_id === normalizeRoomId(roomId) && saved.display_name === displayName) {
       const resume = {
         type: \"resume\",
         v: PROTOCOL_VERSION,
-        room_id: roomId,
+        room_id: saved.room_id,
         room_instance_id: saved.room_instance_id,
         resume_token: saved.resume_token,
       };
@@ -913,7 +924,7 @@ pub fn index_html() -> String {
     }
     if (typeof message.resume_token === \"string\" && lastJoin) {
       const saved = {
-        room_id: lastJoin.roomId,
+        room_id: normalizeRoomId(lastJoin.roomId),
         display_name: lastJoin.displayName,
         room_instance_id: message.room_instance_id,
         resume_token: message.resume_token,
@@ -1164,7 +1175,7 @@ pub fn index_html() -> String {
   function endParticipation(statusText, state) {
     if (!displayMode) {
       const saved = loadResume();
-      if (saved && lastJoin && saved.room_id === lastJoin.roomId) clearResume();
+      if (saved && lastJoin && saved.room_id === normalizeRoomId(lastJoin.roomId)) clearResume();
     }
     clearJoinTimer();
     stopPing();
