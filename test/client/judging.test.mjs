@@ -196,6 +196,26 @@ test("司会は結果の一覧から判定を訂正でき、訂正の通知で�
   }
 });
 
+test("誤答の直後に正解へ訂正しても、進行欄は誤答のままと言わない（#781）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    assert.match(client.textOf("phase"), /誤答でした/);
+    send(socket, resultCorrected(4, 1, "alice", "correct"));
+    assert.equal(client.node("history").children[0].textContent, "第1問 Alice 正解");
+    assert.doesNotMatch(client.textOf("phase"), /誤答でした/);
+    assert.match(client.textOf("phase"), /Alice.*正解に訂正/);
+    assert.deepEqual(
+      JUDGE_BUTTONS.filter((id) => !client.isDisabled(id)),
+      ["next-candidate", "reopen"],
+    );
+  } finally {
+    client.dispose();
+  }
+});
+
 test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
   const client = startClient();
   try {

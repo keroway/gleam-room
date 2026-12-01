@@ -522,6 +522,13 @@ pub fn index_html() -> String {
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
+          // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
+          const corrected = correctNameInRound();
+          if (corrected !== null) {
+            return selfRole === \"host\"
+              ? `${corrected}の回答は正解に訂正されました。「次の候補へ」か「受付し直す」を選んでください`
+              : `${corrected}の回答は正解に訂正されました。次の回答者を待っています`;
+          }
           return selfRole === \"host\"
             ? \"誤答でした。「次の候補へ」か「受付し直す」を選んでください\"
             : \"誤答でした。次の回答者を待っています\";
