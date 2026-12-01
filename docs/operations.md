@@ -37,7 +37,9 @@ BIND=0.0.0.0 PORT=4000 gleam run   # foreground; logs go to the terminal
   BEAM break menu).
 - **Update:** stop, pull, start again. **A restart ends every room**
   (state is in memory, [ADR 0003](adr/0003-no-persistence-for-mvp.md));
-  reconnecting clients get `room_gone`. Update only between sessions.
+  reconnecting buzzer clients get `room_gone`. Planning Poker clients rejoin
+  the same code as a new, empty room: the connection succeeds but earlier
+  votes are not restored. Update only between sessions.
 - **Health:** `curl -s http://<host>:<port>/health` answers
   `200 ok buzzer_rooms=<n> buzzer_stuck=<n> poker_rooms=<n> poker_stuck=<n>`
   or `503` with the failing registry (details in the README). The page
@@ -69,7 +71,7 @@ BIND=0.0.0.0 PORT=4000 gleam run   # foreground; logs go to the terminal
 
 | Environment | Reach | Cost | Status |
 |---|---|---|---|
-| LAN: `BIND=0.0.0.0`, open `http://<LAN IP>:4000/` | same Wi-Fi only | none | usable now |
+| LAN: `BIND=0.0.0.0`, open `http://<LAN IP>:4000/` | reach depends on routing and the host firewall; restrict sources to the trial participants (e.g. macOS firewall or `pf`) | none | usable now |
 | Tailscale: `BIND=<this machine's Tailscale IP>` | devices signed in to the same tailnet | none | usable now for developer checks; guests would need to join the tailnet, so not for the trials |
 | Public URL (tunnel or hosted single instance) | anyone with the URL | depends | **needs separate approval** (#770): cost, URL, TLS/WebSocket proxy, `Host` handling and the single-instance limit have to be agreed first |
 

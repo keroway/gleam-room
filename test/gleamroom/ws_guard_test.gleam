@@ -35,6 +35,21 @@ pub fn origin_header_allowed_unparsable_origin_is_rejected_test() {
   assert !ws_guard.origin_header_allowed(Ok("not a uri"), "example.com")
 }
 
+/// Host ヘッダからポートを除く。IPv6 リテラルは角括弧を外す。
+pub fn host_part_strips_port_test() {
+  assert ws_guard.host_part("example.com") == "example.com"
+  assert ws_guard.host_part("example.com:4000") == "example.com"
+  assert ws_guard.host_part("[::1]:4000") == "::1"
+  assert ws_guard.host_part("[fd7a::1]") == "fd7a::1"
+}
+
+/// IPv6 の Host と Origin は一致すれば許可し、別ホストは拒否する。
+pub fn origin_header_allowed_ipv6_test() {
+  let host = ws_guard.host_part("[::1]:4000")
+  assert ws_guard.origin_header_allowed(Ok("http://[::1]:4000"), host)
+  assert !ws_guard.origin_header_allowed(Ok("http://[::2]:4000"), host)
+}
+
 /// 前回の tick 以降にクライアントから何も届いていなければタイムアウトと判定する（#35）。
 pub fn heartbeat_outcome_idle_times_out_test() {
   assert ws_guard.heartbeat_outcome(False) == ws_guard.HeartbeatTimedOut
