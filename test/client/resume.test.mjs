@@ -154,6 +154,44 @@ test("保存が無ければページを開いても接続しない", () => {
   }
 });
 
+test("小文字の部屋コードで参加しても、保存は大文字になる（#804）", () => {
+  const client = startClient();
+  try {
+    joinWithToken(client, "k7m2qx", "Alice");
+    assert.equal(saved(client).room_id, "K7M2QX");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("小文字で保存済みの参加も、招待URLを開くと同じ名前で resume が送られる（#804）", () => {
+  const client = startClient({
+    pathname: "/r/k7m2qx",
+    storage: {
+      [RESUME_KEY]: JSON.stringify({
+        room_id: "k7m2qx",
+        display_name: "Alice",
+        room_instance_id: INSTANCE,
+        resume_token: TOKEN,
+      }),
+    },
+  });
+  try {
+    assert.equal(client.sockets.length, 1, "保存した参加があるのに自動接続していない");
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    assert.deepEqual(JSON.parse(socket.sent[0]), {
+      type: "resume",
+      v: 2,
+      room_id: "K7M2QX",
+      room_instance_id: INSTANCE,
+      resume_token: TOKEN,
+    });
+  } finally {
+    client.dispose();
+  }
+});
+
 test("別の名前で参加し直すときは保存した token を使わない（表示名では戻れない）", () => {
   const client = startClient({ storage: savedSession });
   try {
