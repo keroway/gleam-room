@@ -1259,6 +1259,9 @@ pub fn index_html() -> String {
     }
     const requestId = String(nextRequestId++);
     if (!sendIfOpen({ type, round_id: roundId, request_id: requestId, ...extra })) return;
+    // 前の操作の拒否理由は、新しい操作を送った時点で古くなる（#786）。
+    // また拒否されれば handleError が改めて表示する。
+    noticeEl.textContent = \"\";
     pending.set(requestId, { type, roundId });
     while (pending.size > MAX_PENDING_REQUESTS) {
       pending.delete(pending.keys().next().value);
