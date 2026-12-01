@@ -284,6 +284,38 @@ test("別の部屋への参加が room_not_found で失敗しても、元の部�
   }
 });
 
+test("同じ部屋への別名の参加が session_finished で拒否されても、元の名前の参加情報は消さず resume できる（#805）", () => {
+  const entry = {
+    room_id: CODE,
+    display_name: "N",
+    room_instance_id: INSTANCE,
+    resume_token: RESUME_TOKEN,
+  };
+  const storage = { [RESUME_KEY]: JSON.stringify(entry) };
+  const other = startClient({ pathname: "/r/MISSING", storage });
+  let remaining = {};
+  try {
+    other.submitJoin(CODE, "Alicia");
+    const socket = other.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).type, "join");
+    send(socket, { type: "error", code: "session_finished", message: "x" });
+    assert.equal(other.storage.get(RESUME_KEY), JSON.stringify(entry));
+    remaining = Object.fromEntries(other.storage);
+  } finally {
+    other.dispose();
+  }
+  const back = startClient({ pathname: `/r/${CODE}`, storage: remaining });
+  try {
+    assert.equal(back.sockets.length, 1);
+    const socket = back.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).type, "resume");
+  } finally {
+    back.dispose();
+  }
+});
+
 for (const [code, pattern] of [
   ["room_full", /満員/],
   ["room_unavailable", /混み合って/],

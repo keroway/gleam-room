@@ -1175,7 +1175,15 @@ pub fn index_html() -> String {
   function endParticipation(statusText, state) {
     if (!displayMode) {
       const saved = loadResume();
-      if (saved && lastJoin && saved.room_id === normalizeRoomId(lastJoin.roomId)) clearResume();
+      // 同じ部屋でも別名での新規 join が拒否されただけなら、元の名前の参加情報は残す（#805）。
+      if (
+        saved &&
+        lastJoin &&
+        saved.room_id === normalizeRoomId(lastJoin.roomId) &&
+        saved.display_name === lastJoin.displayName
+      ) {
+        clearResume();
+      }
     }
     clearJoinTimer();
     stopPing();
