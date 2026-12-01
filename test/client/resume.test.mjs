@@ -97,6 +97,40 @@ test("sessionStorage に書けなくても、同じページの自動再接続�
   }
 });
 
+test("別の部屋の保存値が残り上書きに失敗しても、自動再接続は新しい部屋の resume を送る（#796）", () => {
+  const client = startClient({
+    pathname: "/r/NEW234",
+    storageWriteFails: true,
+    storage: {
+      [RESUME_KEY]: JSON.stringify({
+        room_id: "OLD234",
+        display_name: "Alice",
+        room_instance_id: "old-instance",
+        resume_token: "old-token",
+      }),
+    },
+  });
+  try {
+    client.submitJoin("NEW234", "Alice");
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    send(socket, { ...buzzerState({ selfId: "me" }), resume_token: TOKEN });
+    socket.handlers.close?.();
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    assert.deepEqual(JSON.parse(next.sent[0]), {
+      type: "resume",
+      v: 2,
+      room_id: "NEW234",
+      room_instance_id: INSTANCE,
+      resume_token: TOKEN,
+    });
+  } finally {
+    client.dispose();
+  }
+});
+
 test("ページを開き直すと保存した参加に自動で戻る", () => {
   const client = startClient({ storage: savedSession });
   try {

@@ -291,6 +291,9 @@ pub fn index_html() -> String {
   let memoryResume = null;
 
   function loadResume() {
+    // 同じページで取得した参加情報を優先する。保存に失敗したとき、別の部屋の
+    // 古い保存値で新規参加に戻らないため（#796）。ページ初期化時は null なので保存値を使う。
+    if (memoryResume !== null) return memoryResume;
     try {
       const saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? \"null\");
       if (
@@ -304,7 +307,7 @@ pub fn index_html() -> String {
         return saved;
       }
     } catch (_) {}
-    return memoryResume;
+    return null;
   }
 
   function saveResume(saved) {
