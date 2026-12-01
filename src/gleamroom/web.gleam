@@ -495,18 +495,19 @@ pub fn index_html() -> String {
     return answererId === null ? null : nameOf(answererId);
   }
 
-  // この問題で正解した人（#769）。正解で問題は閉じるので高々1人。
-  function correctNameInRound() {
-    const record = results.find(
-      (r) => r.round_id === roundId && r.judgment === \"correct\",
-    );
-    return record ? record.display_name : null;
+  // この問題で正解した人（#769）。通常は1人だが、誤答を正解に訂正したあと
+  // 次の候補も正解にすると複数になる（#787）ので、受理された順に全員を返す。
+  function correctNamesInRound() {
+    const names = results
+      .filter((r) => r.round_id === roundId && r.judgment === \"correct\")
+      .map((r) => r.display_name);
+    return names.length > 0 ? names.join(\"、\") : null;
   }
 
   function phaseText() {
     switch (phase) {
       case \"waiting\": {
-        const correct = correctNameInRound();
+        const correct = correctNamesInRound();
         if (correct !== null) {
           return selfRole === \"host\"
             ? `正解：${correct}（「次の問題へ」で次へ）`
@@ -523,7 +524,7 @@ pub fn index_html() -> String {
       case \"locked\":
         if (answererId === null) {
           // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
-          const corrected = correctNameInRound();
+          const corrected = correctNamesInRound();
           if (corrected !== null) {
             return selfRole === \"host\"
               ? `${corrected}の回答は正解に訂正されました。「次の候補へ」か「受付し直す」を選んでください`
