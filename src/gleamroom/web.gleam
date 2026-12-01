@@ -1283,7 +1283,9 @@ pub fn index_html() -> String {
 
   function sendCommand(message) {
     const requestId = String(nextRequestId++);
-    sendIfOpen({ ...message, request_id: requestId });
+    if (!sendIfOpen({ ...message, request_id: requestId })) return;
+    // sendRequest と同じく、前の操作の拒否理由は再送した時点で古くなる（#797）。
+    noticeEl.textContent = \"\";
   }
 
   buzzButton.addEventListener(\"click\", () => {
