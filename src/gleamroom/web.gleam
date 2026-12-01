@@ -684,14 +684,15 @@ pub fn index_html() -> String {
     );
     // 選んだ相手が候補から外れたら別の人へ切り替えず、選び直されるまで未選択にする。
     const lostSelection = (transferCleared || previous !== \"\") && !targets.some((p) => p.participant_id === previous);
-    transferCleared = lostSelection && targets.length > 0;
+    // 候補が一時的にゼロになっても未選択を保ち、後から来た人を自動選択しない。
+    transferCleared = lostSelection;
     const options = targets.map((p) => {
       const option = document.createElement(\"option\");
       option.value = p.participant_id;
       option.textContent = p.display_name;
       return option;
     });
-    if (transferCleared) {
+    if (transferCleared && targets.length > 0) {
       const placeholder = document.createElement(\"option\");
       placeholder.value = \"\";
       placeholder.textContent = \"（相手を選んでください）\";
