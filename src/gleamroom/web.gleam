@@ -286,6 +286,9 @@ pub fn index_html() -> String {
   // 置くので、再読み込みでは同じ参加者に戻り、新しいタブは別の人として参加する。
   // 保存できない環境（プライベートモード等）では再読み込みで新規参加になる。
   const RESUME_KEY = \"gleamroom.buzzer.resume\";
+  // 同じページで受け取った参加情報のメモリー上の写し（#792）。sessionStorage に
+  // 書けない環境でも、再読み込みをまたがない自動再接続では resume で戻れる。
+  let memoryResume = null;
 
   function loadResume() {
     try {
@@ -301,16 +304,18 @@ pub fn index_html() -> String {
         return saved;
       }
     } catch (_) {}
-    return null;
+    return memoryResume;
   }
 
   function saveResume(saved) {
+    memoryResume = saved;
     try {
       sessionStorage.setItem(RESUME_KEY, JSON.stringify(saved));
     } catch (_) {}
   }
 
   function clearResume() {
+    memoryResume = null;
     try {
       sessionStorage.removeItem(RESUME_KEY);
     } catch (_) {}

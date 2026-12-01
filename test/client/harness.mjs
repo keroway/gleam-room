@@ -35,6 +35,7 @@ export function startClient({
   host = "127.0.0.1:4000",
   clipboard,
   execCommand,
+  storageWriteFails = false,
 } = {}) {
   const knownIds = extractElementIds(modulePath, functionName);
   const nodes = new Map();
@@ -115,6 +116,7 @@ export function startClient({
     sessionStorage: {
       getItem: (key) => (stored.has(key) ? stored.get(key) : null),
       setItem: (key, value) => {
+        if (storageWriteFails) throw new Error("QuotaExceededError");
         stored.set(key, String(value));
       },
       removeItem: (key) => {

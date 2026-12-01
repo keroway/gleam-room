@@ -76,6 +76,27 @@ test("切断後の自動再接続は join ではなく resume を送る", () => 
   }
 });
 
+test("sessionStorage に書けなくても、同じページの自動再接続は resume を送る（#792）", () => {
+  const client = startClient({ storageWriteFails: true });
+  try {
+    const socket = joinWithToken(client);
+    assert.equal(saved(client), null, "書き込みは失敗しているはず");
+    socket.handlers.close?.();
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    assert.deepEqual(JSON.parse(next.sent[0]), {
+      type: "resume",
+      v: 2,
+      room_id: "R",
+      room_instance_id: INSTANCE,
+      resume_token: TOKEN,
+    });
+  } finally {
+    client.dispose();
+  }
+});
+
 test("ページを開き直すと保存した参加に自動で戻る", () => {
   const client = startClient({ storage: savedSession });
   try {
