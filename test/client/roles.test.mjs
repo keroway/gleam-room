@@ -249,6 +249,26 @@ test("選んだ移譲先が切断したら未選択になり、別の相手へ�
   }
 });
 
+test("切断で未選択になったあと、接続中の相手を選び直した直後に司会を渡せる（#801）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    client.node("transfer-target").value = "bob";
+    send(socket, { type: "participant_disconnected", room_instance_id: INSTANCE, revision: 2, participant_id: "bob" });
+    assert.equal(client.isDisabled("transfer-host"), true);
+    client.node("transfer-target").value = "alice";
+    client.change("transfer-target");
+    assert.equal(client.isDisabled("transfer-host"), false);
+    client.click("transfer-host");
+    assert.equal(lastSent(socket, "transfer_host").participant_id, "alice");
+    client.node("transfer-target").value = "";
+    client.change("transfer-target");
+    assert.equal(client.isDisabled("transfer-host"), true);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("選んだ移譲先の切断で候補が一度ゼロになっても、後から来た人を自動選択しない（#790）", () => {
   const client = startClient();
   try {
