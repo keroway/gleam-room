@@ -459,6 +459,8 @@ test("退出すると招待を隠す", () => {
   try {
     created(client);
     client.click("leave");
+    // サーバが接続を閉じて退出が成立する（#808）。
+    client.latestSocket().handlers.close?.();
     assert.equal(client.node("invite").hidden, true);
     assert.equal(saved(client), null);
   } finally {
