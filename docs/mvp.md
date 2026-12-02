@@ -270,7 +270,9 @@ Server messages:
   The first buzz while `open` makes its sender the answerer; `judged` clears
   it (`waiting` after a correct answer, `locked` with no answerer after an
   incorrect one); `answerer_changed` names the next candidate or, with
-  `null`, reopens acceptance; `reopened` clears the buzz list and opens.
+  `null`, reopens acceptance; `reopened` clears the buzz list and opens (it
+  also answers a `next_candidate` that finds nobody left in a full queue,
+  #832).
 - A command with a `request_id` is answered with `reply`, wrapping either
   the accepted change or the `error`. Errors raised before decoding
   (`rate_limited`, `invalid_message`, …) are also wrapped when the frame
@@ -290,7 +292,7 @@ may vary for the same code.
 | `room_not_found` | A `join` named a room code that has no room (it ended, or the code is wrong). No room is created (#767). The connection stays open. |
 | `room_full` | The room rejected a `join` because it already holds the maximum number of participants (64). |
 | `already_buzzed` | This participant already buzzed for the current round. |
-| `round_full` | The current round already holds the maximum number of accepted buzzes (128, counting buzzes by participants who have since left). Further `buzz` messages are rejected until the next question; existing positions are unchanged (#691). |
+| `round_full` | The current round already holds the maximum number of accepted buzzes (128, counting buzzes by participants who have since left). Further `buzz` messages are rejected until the queue is cleared (next question, `reopen`, or a `next_candidate` that finds nobody left, #832); existing positions are unchanged until then (#691). |
 | `buzzer_not_joined` | A `buzz` came from a connection that is not this participant's current connection (e.g. one already replaced by a `resume`), or for a participant no longer in the room (#766). |
 | `room_unavailable` | A `create` could not start a room, the server is at its `MAX_ROOMS` capacity (the `message` then says so; retrying will not help until another room ends), or a `join` did not get a reply in time. The connection is *not* closed when the room could not be started; it *is* closed (by the server) when a `join` reply timed out — clients must rely on the actual close event, not this code, to detect disconnection. |
 | `room_busy` | An already-joined connection's command did not get a reply in time. The connection is kept open, but the server has reset this session to "not joined" — the client must reconnect and re-join before sending another command (see "Reconnect" above, #570). |

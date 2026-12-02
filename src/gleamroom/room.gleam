@@ -555,10 +555,19 @@ fn next_candidate(state: RoomState) -> #(RoomState, RoomEvent) {
         revision,
       ),
     )
-    Error(Nil) -> #(
-      RoomState(..state, phase: Open, revision:),
-      AnswererChanged(state.round_id, option.None, Open, revision),
-    )
+    // 押順が上限のまま受付に戻すと誰も押せず、`Open` からは `Reopen` も
+    // できないので、受付し直しと同じく押順を消す（#832）。
+    Error(Nil) ->
+      case list.length(state.buzzes) >= max_buzzes_per_round {
+        True -> #(
+          RoomState(..state, buzzes: [], phase: Open, revision:),
+          Reopened(state.round_id, revision),
+        )
+        False -> #(
+          RoomState(..state, phase: Open, revision:),
+          AnswererChanged(state.round_id, option.None, Open, revision),
+        )
+      }
   }
 }
 
@@ -645,7 +654,9 @@ const max_participants = 64
 /// so a resident participant plus join/buzz/leave churn could otherwise grow
 /// one round's history without bound, and every new joiner's state snapshot
 /// carries all of it (#691). Reaching it rejects further buzzes with
-/// `RoundFull` until `NextQuestion`; existing positions never change.
+/// `RoundFull` until the queue is cleared (`NextQuestion`, `Reopen`, or a
+/// `NextCandidate` that finds nobody left, #832); positions never change before
+/// that.
 const max_buzzes_per_round = 128
 
 /// Ceiling on questions per session (#768, docs/buzzer-session.md "Limits").
