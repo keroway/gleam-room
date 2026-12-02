@@ -207,9 +207,9 @@ Still duplicated because they read or update `ConnectionState` (whose
 
 Judgment-deferred, larger-scope duplication:
 
-- `release_room` (`websocket.gleam:1333-1348`,
+- `release_room` (`websocket.gleam:1361-1376`,
   `poker_websocket.gleam:758-776`) and the `with_existing_room`/`with_join_reply`/
-  `with_room_reply` family (`websocket.gleam:1387-1528`,
+  `with_room_reply` family (`websocket.gleam:1415-1556`,
   `poker_websocket.gleam:799-889`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
   `room.ParticipantId`/room event subject types via `ConnectionState`.

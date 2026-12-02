@@ -456,7 +456,8 @@ fn handle_text(
                 token,
                 host_token,
               )
-            Ok(protocol.Leave) -> handle_leave(state, connection)
+            Ok(protocol.Leave) ->
+              handle_leave(state, connection, protocol.request_id(text))
             Ok(protocol.Sync) -> handle_sync(state, connection)
             Ok(protocol.Ping) -> handle_ping(state, connection)
           }
@@ -975,20 +976,24 @@ fn handle_watch(
 
 /// 明示的な退出（#766）。参加者をすぐに外し、resume token を無効にする。
 /// 退出した接続には用が無いので閉じる。最後の参加者なら room も止まる。
+/// `request_id` があれば、退出が成立したときだけ閉じる前に `left` を返す。
+/// クライアントは切断ではなくこの応答で成立を判断する（#810）。
 fn handle_leave(
   state: ConnectionState,
   connection: WebsocketConnection,
+  request_id: Option(String),
 ) -> Next(ConnectionState, ConnectionEvent) {
   case state.room {
     None -> {
-      send_not_joined_error(connection, "leave", None)
+      send_not_joined_error(connection, "leave", request_id)
       mist.continue(state)
     }
     Some(RoomHandle(is_display: True, ..) as handle) -> {
       room.unwatch(handle.subject, handle.session)
+      confirm_leave(connection, request_id)
       mist.stop()
     }
-    Some(handle) -> {
+    Some(handle) ->
       case
         room.dispatch(
           handle.subject,
@@ -996,20 +1001,43 @@ fn handle_leave(
           handle.session,
         )
       {
-        Ok(_) -> Nil
-        Error(Nil) ->
-          logging.log(
-            logging.Warning,
-            "leave dispatch failed: room="
-              <> registry.room_id_to_string(handle.room_id)
-              <> ", participant="
-              <> room.participant_id_to_string(handle.participant_id),
-          )
+        // この接続は resume で置き換えられた後。退出は成立していない。
+        // 接続は、届く `SessionReplaced` が閉じる。
+        Ok(room.LeaveRejected(_, _)) -> {
+          send_not_joined_error(connection, "leave", request_id)
+          mist.continue(state)
+        }
+        outcome -> {
+          case outcome {
+            Ok(_) -> confirm_leave(connection, request_id)
+            Error(Nil) ->
+              logging.log(
+                logging.Warning,
+                "leave dispatch failed: room="
+                  <> registry.room_id_to_string(handle.room_id)
+                  <> ", participant="
+                  <> room.participant_id_to_string(handle.participant_id),
+              )
+          }
+          // 空になったかどうかは room が自分のメールボックスの中で判定する（#36）。
+          release_room(state.registry, handle.room_id, handle.subject)
+          mist.stop()
+        }
       }
-      // 空になったかどうかは room が自分のメールボックスの中で判定する（#36）。
-      release_room(state.registry, handle.room_id, handle.subject)
-      mist.stop()
-    }
+  }
+}
+
+fn confirm_leave(
+  connection: WebsocketConnection,
+  request_id: Option(String),
+) -> Nil {
+  case request_id {
+    Some(id) ->
+      send_server_message(
+        connection,
+        protocol.Reply(id, protocol.LeaveAccepted),
+      )
+    None -> Nil
   }
 }
 

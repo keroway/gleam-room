@@ -125,7 +125,9 @@ longer changes who a person is. The full contract is in
   creation also stops (#767).
 - `{"type":"leave"}` (the page's **Leave** button) removes the participant
   at once, invalidates the token and closes the connection. Closing the tab
-  is not a leave.
+  is not a leave. When the request carries a `request_id`, a successful leave
+  is answered with `reply` wrapping `{"type":"left"}` before the close; the
+  page treats only that reply as success and otherwise keeps its token (#810).
 - A `resume` that cannot be honored is answered with `room_gone` (no room
   with that code, or a different room instance, e.g. after a server restart), `resume_expired` or
   `invalid_token`. The page discards the token, shows the reason and lets

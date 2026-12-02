@@ -239,6 +239,8 @@ pub type ServerMessage {
   /// The direct answer to a request that carried a `request_id`. The same
   /// change may also arrive as a broadcast; both carry the same revision.
   Reply(request_id: String, result: ServerMessage)
+  /// `leave` が成立した（#810）。退出した本人への直接応答にだけ使う。
+  LeaveAccepted
   /// `Ping` への応答（#764）。
   Pong
   ProtocolErrorMessage(code: String, message: String)
@@ -667,6 +669,7 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("request_id", json.string(id)),
         #("result", server_message_to_json(result)),
       ])
+    LeaveAccepted -> json.object([#("type", json.string("left"))])
     Pong -> json.object([#("type", json.string("pong"))])
     ProtocolErrorMessage(code, message) ->
       json.object([
