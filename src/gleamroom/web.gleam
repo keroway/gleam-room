@@ -1172,7 +1172,13 @@ pub fn index_html() -> String {
   // 会場表示は参加者ではなく token も持たない。同じタブに残る参加用の保存情報
   // （別の部屋のもの）は消さない（#791）。参加フォームから別の部屋への join が
   // 失敗したときも、保存情報が今回終える部屋のものでなければ消さない（#800）。
+  // 退出の応答待ち（#808）。待ちは、退出を送った接続とその request_id だけが持つ。
+  let leavingSocket = null;
+  let leaveRequestId = null;
+
   function endParticipation(statusText, state) {
+    leavingSocket = null;
+    leaveRequestId = null;
     if (!displayMode) {
       const saved = loadResume();
       // 同じ部屋でも別名での新規 join が拒否されただけなら、元の名前の参加情報は残す（#805）。
@@ -1250,11 +1256,6 @@ pub fn index_html() -> String {
     if (Object.hasOwn(COMMAND_PROBLEMS, message.code)) {
       noticeEl.textContent = COMMAND_PROBLEMS[message.code];
     }
-    // 退出が拒否された（#808）。まだ参加中なので、もう一度退出できるようにする。
-    if (leaving && message.code === \"rate_limited\") {
-      leaving = false;
-      leaveButton.disabled = !isConnected;
-    }
     // 押下済みだとサーバが言うのに手元の一覧に無いなら、どこかで通知を
     // 取りこぼしている。内容を推測せず state を取り直す（#765）。
     if (message.code === \"already_buzzed\") requestSync();
@@ -1273,6 +1274,12 @@ pub fn index_html() -> String {
           break;
         }
         pending.delete(message.request_id);
+        // 退出そのものが拒否された（#808）。まだ参加中なので、もう一度退出できる。
+        if (message.request_id === leaveRequestId && message.result.type === \"error\") {
+          leavingSocket = null;
+          leaveRequestId = null;
+          leaveButton.disabled = !isConnected;
+        }
         if (message.request_id === syncRequestId && message.result.type === \"error\") {
           log(`error [${message.result.code}]: ${message.result.message}`);
           handleSyncRejected();
@@ -1413,20 +1420,20 @@ pub fn index_html() -> String {
   // 接続を閉じるだけ（タブを閉じる・再読み込み）は退出ではない。
   // 送れなかった・拒否された場合は退出していないので、復帰情報を残して再試行できる
   // ようにする（#808）。成立するとサーバが接続を閉じるので、閉じた時点で終える。
-  let leaving = false;
   leaveButton.addEventListener(\"click\", () => {
-    if (leaving) return;
-    const leavingSocket = socket;
-    if (!sendIfOpen({ type: \"leave\" })) {
+    if (leavingSocket) return;
+    const sent = socket;
+    const requestId = String(nextRequestId++);
+    if (!sendIfOpen({ type: \"leave\", request_id: requestId })) {
       noticeEl.textContent = \"退出を送信できませんでした。接続を確認して、もう一度お試しください\";
       return;
     }
     noticeEl.textContent = \"\";
-    leaving = true;
+    leavingSocket = sent;
+    leaveRequestId = requestId;
     leaveButton.disabled = true;
-    leavingSocket.addEventListener(\"close\", () => {
-      if (!leaving || socket !== null && socket !== leavingSocket) return;
-      leaving = false;
+    sent.addEventListener(\"close\", () => {
+      if (leavingSocket !== sent) return;
       endParticipation(\"退出しました\", \"disconnected\");
       log(\"left the room\");
     });
