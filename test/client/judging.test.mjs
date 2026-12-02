@@ -311,6 +311,26 @@ test("誤答を正解に訂正したあと次の候補も正解にしたら、�
   }
 });
 
+test("訂正後に受付し直して次の回答者が誤答なら、進行欄はその誤答を出す（#822）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, resultCorrected(4, 1, "alice", "correct"));
+    send(socket, reopened(5));
+    send(socket, buzzAccepted(6, { participantId: "bob", displayName: "Bob" }));
+    assert.match(client.textOf("phase"), /回答者：Bob/);
+    send(socket, judged(7, { participantId: "bob", displayName: "Bob", judgment: "incorrect" }));
+    assert.match(client.textOf("phase"), /誤答でした/);
+    // 誤答の後に過去の結果を訂正し直したら、訂正の案内に戻る。
+    send(socket, resultCorrected(8, 1, "bob", "correct"));
+    assert.match(client.textOf("phase"), /Alice、Bobの回答は正解に訂正/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
   const client = startClient();
   try {
