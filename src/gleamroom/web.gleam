@@ -567,8 +567,9 @@ pub fn index_html() -> String {
               : \"回答者が退出しました。次の回答者を待っています\";
           }
           // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
+          // 受付し直した後の誤答は、それより前の訂正より優先する（#822）。
           const corrected = correctNamesInRound();
-          if (corrected !== null) {
+          if (corrected !== null && noAnswererReason !== \"incorrect\") {
             return selfRole === \"host\"
               ? `${corrected}の回答は正解に訂正されました。「次の候補へ」か「受付し直す」を選んでください`
               : `${corrected}の回答は正解に訂正されました。次の回答者を待っています`;
@@ -1148,6 +1149,14 @@ pub fn index_html() -> String {
             ? { ...r, judgment: message.judgment }
             : r,
         );
+        // この問題の正解への訂正が、直近の誤答より新しい出来事になる（#822）。
+        if (
+          message.round_id === roundId &&
+          message.judgment === \"correct\" &&
+          noAnswererReason === \"incorrect\"
+        ) {
+          noAnswererReason = null;
+        }
         log(`corrected: round ${message.round_id} ${message.participant_id} ${message.judgment}`);
         break;
       }
