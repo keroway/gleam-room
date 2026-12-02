@@ -468,6 +468,37 @@ test("会場表示は自動再接続を使い切ると再試行を案内し、�
   }
 });
 
+for (const [code, status] of [
+  ["room_unavailable", /混み合っている/],
+  ["displays_full", /上限（8画面）/],
+]) {
+  test(`会場表示は ${code} で拒否されても同じ部屋への watch を手動で再試行できる`, () => {
+    const client = startClient({ pathname: "/r/K7M2QX/display" });
+    try {
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      send(socket, { type: "error", code, message: "rejected" });
+      socket.handlers.close?.();
+      assert.equal(client.node("display-retry").hidden, false);
+      assert.equal(client.node("entry").hidden, true);
+      assert.match(client.textOf("status"), status);
+      assert.match(client.textOf("status"), /もう一度接続する/);
+      assert.equal(client.pendingTimers(), 0, "拒否の後に自動再接続を予約した");
+
+      client.click("display-retry");
+      assert.equal(client.node("display-retry").hidden, true);
+      assert.equal(client.sockets.length, 2);
+      const next = client.latestSocket();
+      next.handlers.open?.();
+      assert.deepEqual(JSON.parse(next.sent[0]), { type: "watch", v: 2, room_id: "K7M2QX" });
+      send(next, buzzerState({ selfId: null, selfRole: "display" }));
+      assert.equal(client.connectionState(), "connected");
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
 test("参加者の画面では自動再接続を使い切っても会場表示用の再試行を出さない", () => {
   const client = startClient();
   try {

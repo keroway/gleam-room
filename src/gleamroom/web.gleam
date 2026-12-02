@@ -1287,8 +1287,22 @@ pub fn index_html() -> String {
     statusEl.dataset.state = state;
   }
 
+  // 会場表示には参加フォームが無いので、時間をおけば通りうる拒否では接続先を
+  // 残して手動の再試行を出す（#826）。
+  const DISPLAY_RETRY_PROBLEMS = {
+    room_unavailable: \"サーバが混み合っているため会場表示に接続できません。少し待ってから「もう一度接続する」を押してください\",
+    displays_full: \"この部屋の会場表示は上限（8画面）に達しています。ほかの会場表示を閉じてから「もう一度接続する」を押してください\",
+  };
+
   function handleError(message) {
     log(`error [${message.code}]: ${message.message}`);
+    if (displayMode && Object.hasOwn(DISPLAY_RETRY_PROBLEMS, message.code)) {
+      const target = lastJoin;
+      endParticipation(DISPLAY_RETRY_PROBLEMS[message.code], \"disconnected\");
+      lastJoin = target;
+      displayRetryButton.hidden = false;
+      return;
+    }
     if (Object.hasOwn(RESUME_FAILURES, message.code)) {
       endParticipation(
         `${RESUME_FAILURES[message.code]}。「参加する」で新しい参加者として参加できます`,
@@ -1326,15 +1340,10 @@ pub fn index_html() -> String {
       if (Object.hasOwn(JOIN_PROBLEMS, message.code)) showProblem(JOIN_PROBLEMS[message.code]);
       return;
     }
-    if (!isConnected && (message.code === \"session_finished\" || message.code === \"displays_full\")) {
-      // 参加前の拒否（#768）。部屋は続いていない／会場表示が多すぎる。
-      endParticipation(
-        message.code === \"session_finished\"
-          ? \"この部屋は終了しています。新しく部屋を作ることもできます\"
-          : \"この部屋の会場表示は上限（8画面）に達しています\",
-        \"disconnected\",
-      );
-      if (message.code === \"session_finished\") createForm.hidden = false;
+    if (!isConnected && message.code === \"session_finished\") {
+      // 参加前の拒否（#768）。部屋は続いていない。
+      endParticipation(\"この部屋は終了しています。新しく部屋を作ることもできます\", \"disconnected\");
+      createForm.hidden = false;
       return;
     }
     if (Object.hasOwn(COMMAND_PROBLEMS, message.code)) {
