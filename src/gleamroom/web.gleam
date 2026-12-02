@@ -166,6 +166,7 @@ pub fn index_html() -> String {
     <ul id=\"history\"></ul>
   </details>
   <div id=\"export\" hidden>
+    <p id=\"export-retained\" hidden></p>
     <p>結果はサーバーに保存されません。部屋を終了しても見られますが、全員が退出するかサーバーが再起動すると消えます。終わったらすぐに保存してください。</p>
     <p><a id=\"export-csv\" download=\"gleam-room-results.csv\">CSVで保存</a> <button type=\"button\" id=\"copy-results\">結果をコピー</button> <span id=\"export-result\" role=\"status\" aria-live=\"polite\"></span></p>
     <textarea id=\"results-text\" readonly rows=\"6\" aria-label=\"結果（コピー用）\"></textarea>
@@ -222,6 +223,7 @@ pub fn index_html() -> String {
   const rankingEl = document.getElementById(\"ranking\");
   const historyEl = document.getElementById(\"history\");
   const exportEl = document.getElementById(\"export\");
+  const exportRetainedEl = document.getElementById(\"export-retained\");
   const exportCsvLink = document.getElementById(\"export-csv\");
   const copyResultsButton = document.getElementById(\"copy-results\");
   const exportResultEl = document.getElementById(\"export-result\");
@@ -247,6 +249,9 @@ pub fn index_html() -> String {
   let noAnswererReason = null;
   let excluded = [];
   let results = [];
+  // 受信済みの終了結果（#821）。切断や復帰失敗の後も書き出せるように、
+  // このページにだけ残す。終了していない結果は残さない。
+  let finishedExport = null;
   // 訂正したばかりの記録（\"round:participant\" → timer）。訂正の通知が届くと
   // ボタンが逆向き（「誤答に訂正」など）に変わるので、連打の2回目で訂正を
   // 取り消さないよう、しばらくその記録の訂正を押せなくする（#769）。
@@ -683,9 +688,16 @@ pub fn index_html() -> String {
 
   function renderResults() {
     const joined = isConnected && phase !== null;
-    resultsEl.hidden = !joined;
-    exportEl.hidden = !joined || displayMode;
-    if (!joined) return;
+    resultsEl.hidden = !joined && finishedExport === null;
+    exportEl.hidden = (!joined && finishedExport === null) || displayMode;
+    exportRetainedEl.hidden = joined || finishedExport === null;
+    if (!joined) {
+      // 一覧は終了時に描いたものが残る。どの部屋の結果かを添える（#821）。
+      if (finishedExport !== null) {
+        exportRetainedEl.textContent = `接続していません。表示しているのは部屋 ${finishedExport.roomId} の終了結果です。別の部屋に参加すると消えるので、先に保存してください。`;
+      }
+      return;
+    }
     rankingEl.replaceChildren(
       ...ranking().map((r) => {
         const li = document.createElement(\"li\");
@@ -717,6 +729,15 @@ pub fn index_html() -> String {
     );
     exportCsvLink.href = \"data:text/csv;charset=utf-8,\" + encodeURIComponent(resultsCsv());
     resultsTextEl.value = resultsText();
+    finishedExport =
+      phase === \"finished\" && !displayMode
+        ? { roomId: lastJoin?.roomId ?? \"\", text: resultsTextEl.value }
+        : null;
+  }
+
+  // 切断中は participants と results が空になるので、残した終了結果を使う（#821）。
+  function exportText() {
+    return !isConnected && finishedExport !== null ? finishedExport.text : resultsText();
   }
 
   // 司会を渡せるのは接続中の参加者だけ（サーバも同じ条件で確かめる）。
@@ -1320,6 +1341,8 @@ pub fn index_html() -> String {
         // 退出の成立はこの応答だけで判断する。切断だけでは分からない（#810）。
         if (message.result.type === \"left\") {
           if (message.request_id === leaveRequestId) {
+            // 自分で退出したら、終了結果も画面に残さない。
+            finishedExport = null;
             endParticipation(\"退出しました\", \"disconnected\");
             log(\"left the room\");
           }
@@ -1428,10 +1451,10 @@ pub fn index_html() -> String {
     });
   });
   copyResultsButton.addEventListener(\"click\", () => {
-    const text = resultsText();
+    const text = exportText();
     const fallback = () => {
       // 非同期の拒否までに訂正が入りうるため、実行時点の表示で欄を更新する
-      resultsTextEl.value = resultsText();
+      resultsTextEl.value = exportText();
       resultsTextEl.select?.();
       let copied = false;
       try {

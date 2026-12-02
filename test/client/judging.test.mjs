@@ -456,6 +456,81 @@ test("コピー API の応答待ち中に訂正が入り、その後拒否され
   }
 });
 
+function finishAndDisconnect(client) {
+  const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
+  send(socket, phaseChanged(2, "finished"));
+  const csv = csvFrom(client);
+  const text = client.node("results-text").value;
+  socket.handlers.close?.();
+  return { csv, text };
+}
+
+function assertRetained(client, { csv, text }) {
+  assert.equal(client.node("results").hidden, false);
+  assert.equal(client.node("export").hidden, false);
+  assert.equal(client.node("export-retained").hidden, false);
+  assert.match(client.textOf("export-retained"), /終了結果/);
+  assert.equal(csvFrom(client), csv);
+  assert.equal(client.node("results-text").value, text);
+}
+
+test("終了結果は切断中も、部屋がなくなって復帰に失敗した後も書き出せる（#821）", () => {
+  let copied = null;
+  let resultsEl = null;
+  const client = startClient({
+    execCommand: () => {
+      copied = resultsEl.value;
+      return true;
+    },
+  });
+  try {
+    const kept = finishAndDisconnect(client);
+    resultsEl = client.node("results-text");
+    assert.match(kept.text, /1位 Alice 1点/);
+    assertRetained(client, kept);
+
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    send(next, error("room_gone"));
+    assert.equal(client.connectionState(), "resume-failed");
+    assertRetained(client, kept);
+    client.click("copy-results");
+    assert.equal(copied, kept.text);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("別の部屋の state を受け取ったら、前の部屋の終了結果は残さない（#821）", () => {
+  const client = startClient();
+  try {
+    finishAndDisconnect(client);
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    send(next, asHost());
+    assert.equal(client.node("export-retained").hidden, true);
+    next.handlers.close?.();
+    assert.equal(client.node("results").hidden, true);
+    assert.equal(client.node("export").hidden, true);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("終了していない結果は、切断後に書き出せる扱いにしない（#821）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
+    socket.handlers.close?.();
+    assert.equal(client.node("results").hidden, true);
+    assert.equal(client.node("export").hidden, true);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {
