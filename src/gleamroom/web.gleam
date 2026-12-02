@@ -541,6 +541,13 @@ pub fn index_html() -> String {
     return names.length > 0 ? names.join(\"、\") : null;
   }
 
+  // state には出来事の順序がないので、訂正が最新と言えるのは、この問題の
+  // 最後の判定が正解（誤答からの訂正）で、その人がまだ今の押順にいるときだけ（#833）。
+  function latestJudgmentWasCorrected() {
+    const last = results.filter((r) => r.round_id === roundId).at(-1);
+    return last?.judgment === \"correct\" && buzzes.some((b) => b.participant_id === last.participant_id);
+  }
+
   function phaseText() {
     switch (phase) {
       case \"waiting\": {
@@ -575,13 +582,16 @@ pub fn index_html() -> String {
           // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
           // 受付し直した後の誤答は、それより前の訂正より優先する（#822）。
           const corrected = correctNamesInRound();
-          if (corrected !== null && noAnswererReason !== \"incorrect\") {
+          // 通知で訂正を受けていなければ、state から言える場合だけ出す（#833）。
+          const correctedIsLatest =
+            noAnswererReason === \"corrected\" || (noAnswererReason === null && latestJudgmentWasCorrected());
+          if (corrected !== null && correctedIsLatest) {
             return selfRole === \"host\"
               ? `${corrected}の回答は正解に訂正されました。「次の候補へ」か「受付し直す」を選んでください`
               : `${corrected}の回答は正解に訂正されました。次の回答者を待っています`;
           }
           // 誤答のあと次の回答者が退出したのかもしれないので、誤答と断定しない。
-          if (noAnswererReason === null) {
+          if (noAnswererReason !== \"incorrect\") {
             return selfRole === \"host\"
               ? \"回答者がいません。「次の候補へ」か「受付し直す」を選んでください\"
               : \"回答者がいません。次の回答者を待っています\";
@@ -1159,9 +1169,9 @@ pub fn index_html() -> String {
         if (
           message.round_id === roundId &&
           message.judgment === \"correct\" &&
-          noAnswererReason === \"incorrect\"
+          (noAnswererReason === \"incorrect\" || noAnswererReason === null)
         ) {
-          noAnswererReason = null;
+          noAnswererReason = \"corrected\";
         }
         log(`corrected: round ${message.round_id} ${message.participant_id} ${message.judgment}`);
         break;
