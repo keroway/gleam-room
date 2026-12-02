@@ -130,7 +130,7 @@ an invite never receives one. The creator's browser keeps it in
 |---|---|---|
 | `Waiting` | rejected `not_accepting` | `OpenAcceptance`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
 | `Open` | accepted, queued; the first one moves to `Locked` and becomes the answerer | `CloseAcceptance`, `Skip`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
-| `Locked` | accepted and queued (position assigned), does not change the answerer | with an answerer: `JudgeCorrect`, `JudgeIncorrect`; after an incorrect answer: `NextCandidate`, `Reopen`; always: `Skip`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
+| `Locked` | accepted and queued (position assigned), does not change the answerer | with an answerer: `JudgeCorrect`, `JudgeIncorrect`; with no answerer (after an incorrect answer, or the answerer left): `NextCandidate`, `Reopen`; always: `Skip`, `NextQuestion`, `CorrectResult`, `TransferHost`, `EndSession` |
 | `Finished` | rejected `session_finished` | none except `Leave`; export stays available |
 
 Rules:
@@ -180,6 +180,10 @@ Rules:
   participant is neither excluded nor gone; with none it moves to `Open`,
   and the next buzz becomes the answerer. `Reopen` clears the queue and
   opens; excluded participants stay excluded (`excluded` on buzz).
+- If the answerer leaves (`Leave`, or the grace period expires) before being
+  judged, the phase stays `Locked` with no answerer and nothing is recorded
+  (#820). `NextCandidate` and `Reopen` then work as after an incorrect
+  answer. A disconnect within the grace period keeps the answerer.
 - `CorrectResult(round_id, participant_id, judgment)` changes a recorded
   judgment of any question, current or earlier, in any phase before
   `Finished`. It does not change phases or exclusions. A correction to the

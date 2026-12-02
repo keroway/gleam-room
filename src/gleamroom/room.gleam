@@ -105,7 +105,8 @@ pub type RoomState {
     phase: Phase,
     /// The participant whose answer the host is judging (#769). Set by the
     /// buzz that locks the question or by `NextCandidate`; cleared by a
-    /// judgment and whenever the question stops (`Waiting`).
+    /// judgment, when the answerer is removed from the room, and whenever the
+    /// question stops (`Waiting`).
     answerer: option.Option(ParticipantId),
     /// Judged incorrect in the current question; they cannot buzz again in
     /// it (#769). Cleared by `NextQuestion`.
@@ -694,8 +695,14 @@ fn apply_leave(state: RoomState, id: ParticipantId) -> #(RoomState, RoomEvent) {
     Ok(_) -> {
       let remaining = list.filter(state.participants, fn(p) { p.id != id })
       let revision = next_revision(state)
+      // 回答者がいなくなったら、判定を記録せず回答者なしの Locked にする
+      // （#820）。司会は次の候補か受付し直しを選べる。
+      let answerer = case state.answerer == option.Some(id) {
+        True -> option.None
+        False -> state.answerer
+      }
       #(
-        RoomState(..state, participants: remaining, revision:),
+        RoomState(..state, participants: remaining, answerer:, revision:),
         ParticipantLeft(id, revision),
       )
     }

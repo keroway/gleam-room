@@ -242,6 +242,9 @@ pub fn index_html() -> String {
   // 判定（#769）。回答者・この問題で誤答になった人・会の全判定は、どれも
   // サーバの state と通知だけで決める。得点と順位は results から数える。
   let answererId = null;
+  // 回答者なしになった理由（\"left\" か \"incorrect\"、#820）。通知で見た場合だけ
+  // 分かり、state（途中参加・再同期）からは分からないので null。
+  let noAnswererReason = null;
   let excluded = [];
   let results = [];
   // 訂正したばかりの記録（\"round:participant\" → timer）。訂正の通知が届くと
@@ -552,12 +555,24 @@ pub fn index_html() -> String {
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
+          // この問題で誤答が一人もいなければ、回答者なしの理由は退出だけ。
+          if (noAnswererReason === \"left\" || excluded.length === 0) {
+            return selfRole === \"host\"
+              ? \"回答者が退出しました。「次の候補へ」か「受付し直す」を選んでください\"
+              : \"回答者が退出しました。次の回答者を待っています\";
+          }
           // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
           const corrected = correctNamesInRound();
           if (corrected !== null) {
             return selfRole === \"host\"
               ? `${corrected}の回答は正解に訂正されました。「次の候補へ」か「受付し直す」を選んでください`
               : `${corrected}の回答は正解に訂正されました。次の回答者を待っています`;
+          }
+          // 誤答のあと次の回答者が退出したのかもしれないので、誤答と断定しない。
+          if (noAnswererReason === null) {
+            return selfRole === \"host\"
+              ? \"回答者がいません。「次の候補へ」か「受付し直す」を選んでください\"
+              : \"回答者がいません。次の回答者を待っています\";
           }
           return selfRole === \"host\"
             ? \"誤答でした。「次の候補へ」か「受付し直す」を選んでください\"
@@ -947,6 +962,7 @@ pub fn index_html() -> String {
     participants = new Map(message.participants.map((p) => [p.participant_id, p]));
     buzzes = message.buzzes;
     answererId = message.answerer_id ?? null;
+    noAnswererReason = null;
     excluded = message.excluded ?? [];
     results = message.results ?? [];
     setConnected(true);
@@ -977,6 +993,11 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         participants.delete(message.participant_id);
+        // サーバと同じ規則で、退出した回答者を外す（#820）。
+        if (message.participant_id === answererId) {
+          answererId = null;
+          noAnswererReason = \"left\";
+        }
         renderParticipants();
         log(`left: ${message.participant_id}`);
         break;
@@ -1058,6 +1079,7 @@ pub fn index_html() -> String {
         });
         if (message.judgment === \"incorrect\") excluded.push(message.participant_id);
         answererId = null;
+        noAnswererReason = message.judgment === \"incorrect\" ? \"incorrect\" : null;
         phase = message.phase;
         log(`judged: ${message.display_name} ${message.judgment}`);
         break;
@@ -1072,6 +1094,7 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         answererId = message.answerer_id;
+        noAnswererReason = null;
         phase = message.phase;
         log(`answerer: ${answererId === null ? \"none\" : nameOf(answererId)}`);
         break;
