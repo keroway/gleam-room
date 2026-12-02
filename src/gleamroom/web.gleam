@@ -1379,7 +1379,8 @@ pub fn index_html() -> String {
   copyResultsButton.addEventListener(\"click\", () => {
     const text = resultsText();
     const fallback = () => {
-      resultsTextEl.value = text;
+      // 非同期の拒否までに訂正が入りうるため、実行時点の表示で欄を更新する
+      resultsTextEl.value = resultsText();
       resultsTextEl.select?.();
       let copied = false;
       try {
