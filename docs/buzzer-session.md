@@ -371,11 +371,12 @@ Values may be tuned in the implementing PR; the PR must update this table.
 
 ## Protocol version and migration
 
-- v2 messages carry `"v": 2` in `create`/`join`/`resume`, and every
-  snapshot carries `server_version`.
+- v2 messages carry `"v": 2` in `create`/`join`/`resume`/`watch`, and every
+  snapshot carries `protocol_version` (see the `state` JSON example in
+  [`mvp.md`](mvp.md)).
 - Since #765: a join without `"v": 2` is rejected with `client_outdated`
   and closed. The v1 protocol is no longer accepted. A v2 client whose embedded version differs
-  from `server_version` shows "ページを再読み込みしてください" and stops
+  from `protocol_version` shows "ページを再読み込みしてください" and stops
   reconnecting. Because the HTML is served by the same server, a reload is
   always enough.
 - No dual v1/v2 room state is kept. Planning Poker is not versioned by this
