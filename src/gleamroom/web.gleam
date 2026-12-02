@@ -123,7 +123,7 @@ pub fn index_html() -> String {
     <button type=\"button\" id=\"next-candidate\" disabled>次の候補へ</button>
     <button type=\"button\" id=\"reopen\" disabled>受付し直す</button>
   </div>
-  <p>問題を読み上げたら「受付開始」。最初に押した人が回答者になり、受付は自動で締まります。答えが出たら「次の問題へ」。誰も答えられないときは「この問題を閉じる」。</p>
+  <p>問題を読み上げたら「受付開始」。最初に押した人が回答者になります。その後も受付は続き、後から押した人は次の候補として押した順に加わります。答えが出たら「次の問題へ」。誰も答えられないときは「この問題を閉じる」。</p>
   <div class=\"controls\">
     <button type=\"button\" id=\"open-acceptance\" disabled>受付開始</button>
     <button type=\"button\" id=\"close-acceptance\" disabled>受付を止める</button>
