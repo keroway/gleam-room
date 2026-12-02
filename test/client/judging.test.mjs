@@ -391,7 +391,8 @@ test("コピー API の応答待ち中に訂正が入り、その後拒否され
     client.click("copy-results");
     send(socket, resultCorrected(2, 1, "alice", "correct"));
     rejectWrite(new Error("denied"));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // harness が setTimeout を差し替えるので、microtask を流すには setImmediate を使う
+    await new Promise((resolve) => setImmediate(resolve));
     assert.match(resultsEl.value, /1位 Alice 1点（正解1・誤答0）/);
     assert.match(resultsEl.value, /第1問 Alice 正解/);
     assert.equal(copiedText, resultsEl.value);
