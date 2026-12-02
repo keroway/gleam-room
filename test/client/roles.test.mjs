@@ -3,7 +3,7 @@
 // 確かめるので、ここで見るのは案内として正しい部品が出ているかどうか。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startClient } from "./harness.mjs";
+import { startClient, flapWithoutJoining } from "./harness.mjs";
 import {
   buzzerState,
   buzzAccepted,
@@ -433,6 +433,47 @@ test("会場表示は切れても入力欄を出さず、自動で見直す", ()
     assert.notEqual(next, socket);
     next.handlers.open?.();
     assert.equal(JSON.parse(next.sent[0]).type, "watch");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("会場表示は自動再接続を使い切ると再試行を案内し、再試行で watch から復旧する", () => {
+  const client = startClient({ pathname: "/r/K7M2QX/display" });
+  try {
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    send(socket, buzzerState({ selfId: null, selfRole: "display" }));
+    socket.handlers.close?.();
+    client.runTimers();
+    assert.notEqual(client.node("display-retry")?.hidden, false, "上限前に再試行を出した");
+
+    assert.notEqual(flapWithoutJoining(client, 10), null);
+    assert.equal(client.sockets.length, 6);
+    assert.equal(client.pendingTimers(), 0);
+    assert.equal(client.node("display-retry").hidden, false);
+    assert.match(client.textOf("status"), /もう一度接続する/);
+
+    client.click("display-retry");
+    assert.equal(client.node("display-retry").hidden, true);
+    assert.equal(client.sockets.length, 7);
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    assert.deepEqual(JSON.parse(next.sent[0]), { type: "watch", v: 2, room_id: "K7M2QX" });
+    send(next, buzzerState({ selfId: null, selfRole: "display" }));
+    assert.equal(client.connectionState(), "connected");
+    assert.equal(client.textOf("status"), "接続中");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("参加者の画面では自動再接続を使い切っても会場表示用の再試行を出さない", () => {
+  const client = startClient();
+  try {
+    client.submitJoin();
+    assert.notEqual(flapWithoutJoining(client, 10), null);
+    assert.notEqual(client.node("display-retry")?.hidden, false);
   } finally {
     client.dispose();
   }

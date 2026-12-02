@@ -150,6 +150,7 @@ pub fn index_html() -> String {
 </section>
 
 <p id=\"display-help\" hidden>この画面は会場のスクリーン用です。操作はできません。</p>
+<p><button type=\"button\" id=\"display-retry\" hidden>もう一度接続する</button></p>
 
 <h2>参加者 <span id=\"participant-count\"></span></h2>
 <ul id=\"participants\"></ul>
@@ -202,6 +203,7 @@ pub fn index_html() -> String {
   const noticeEl = document.getElementById(\"notice\");
   const playerHelpEl = document.getElementById(\"player-help\");
   const displayHelpEl = document.getElementById(\"display-help\");
+  const displayRetryButton = document.getElementById(\"display-retry\");
   const participantCountEl = document.getElementById(\"participant-count\");
   const hostPanel = document.getElementById(\"host-panel\");
   const openButton = document.getElementById(\"open-acceptance\");
@@ -395,6 +397,14 @@ pub fn index_html() -> String {
   // 開かなくても分かるようにする。
   function showProblem(text) {
     statusEl.textContent = text;
+  }
+
+  // 会場表示には参加フォームが無いので、自動再接続を使い切ったら再試行の
+  // 操作を出す（#812）。
+  function handleReconnectGiveUp() {
+    if (!displayMode) return;
+    showProblem(\"再接続できませんでした。「もう一度接続する」を押してください\");
+    displayRetryButton.hidden = false;
   }
 
   // 招待 URL を参加者に見せる（#767）。載せるのは部屋コードだけで、
@@ -1447,6 +1457,14 @@ pub fn index_html() -> String {
       leavingSocket = null;
       leaveRequestId = null;
     });
+  });
+
+  displayRetryButton.addEventListener(\"click\", () => {
+    if (socket || !lastJoin) return;
+    displayRetryButton.hidden = true;
+    cancelReconnect();
+    showProblem(\"接続し直しています…\");
+    connect(lastJoin.roomId, lastJoin.displayName);
   });
 
   // 部屋を作る（#767）。作成が確定する（部屋コード付きの state が届く）
