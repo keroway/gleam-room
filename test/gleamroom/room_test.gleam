@@ -1955,6 +1955,45 @@ pub fn reopening_clears_the_queue_but_keeps_exclusions_test() {
   assert busy == room.CommandRejected(room.InvalidPhase)
 }
 
+/// 押順が上限で候補も尽きたら、押順を消して受付に戻る。誤答した人は
+/// 押せないまま（#832）。
+pub fn an_exhausted_full_queue_is_cleared_for_new_buzzes_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let state = fill_round_with_churn(state, 127)
+  assert list.length(room.buzz_snapshot(state)) == 128
+
+  let #(state, event) = room.apply_command(state, room.NextCandidate(host, 1))
+
+  let assert room.Reopened(round_id: 1, ..) = event
+  assert state.phase == room.Open
+  assert room.buzz_snapshot(state) == []
+  let #(_, excluded) = room.apply_command(state, room.Buzz(alice, 1))
+  assert excluded == room.BuzzRejected(alice, room.Excluded)
+  let #(state, buzzed) = room.apply_command(state, room.Buzz(bob, 1))
+  let assert room.BuzzAccepted(position: 1, phase: room.Locked, ..) = buzzed
+  assert state.answerer == option.Some(bob)
+}
+
+/// 押順が上限でも候補が残っていれば、押順を保ったまま次の候補へ進む。
+pub fn a_full_queue_with_a_candidate_keeps_its_order_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let state = fill_round_with_churn(state, 126)
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+
+  let #(next, event) = room.apply_command(state, room.NextCandidate(host, 1))
+
+  let assert room.AnswererChanged(phase: room.Locked, ..) = event
+  assert next.answerer == option.Some(bob)
+  assert next.buzzes == state.buzzes
+  assert list.length(next.buzzes) == 128
+}
+
 /// 退出した人は次の候補にならない（押順には残る）。
 pub fn the_next_candidate_skips_someone_who_left_test() {
   let #(state, host, alice, bob, carol) = judging_room()

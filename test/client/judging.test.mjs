@@ -124,6 +124,23 @@ test("誤答の後は次の候補か受付し直しを選べ、次の候補が�
   }
 });
 
+test("次の候補への応答が reopened なら、押した順を消して受付中に戻る（#832）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+
+    client.click("next-candidate");
+    send(socket, reply(lastSent(socket, "next_candidate").request_id, reopened(4)));
+    assert.deepEqual(client.childTextContents("buzzes"), []);
+    assert.match(client.textOf("phase"), /受付中/);
+    assert.equal(client.isDisabled("next-candidate"), true);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("回答者が退出したら、判定は押せず次の候補か受付し直しを選べる（#820）", () => {
   const client = startClient();
   try {

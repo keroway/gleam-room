@@ -142,7 +142,8 @@ Rules:
 - `JudgeIncorrect`: 0 points; the answerer is *excluded* for this question
   and cannot buzz again in it. The host then chooses `NextCandidate` (next
   non-excluded entry in the queue becomes answerer, stays `Locked`; if none,
-  back to `Open`) or `Reopen` (clear the queue, keep exclusions, `Open`).
+  back to `Open`, clearing the queue first if it is full, #832) or `Reopen`
+  (clear the queue, keep exclusions, `Open`).
 - `Skip`: closes the question with no points. The buzz order stays on
   screen until `NextQuestion` (#768). While a closed question's order is
   still there (after `Skip`, or the host leaving a locked question),
@@ -178,7 +179,9 @@ Rules:
 - After `JudgeIncorrect` the phase stays `Locked` with no answerer; buzzes
   are still queued. `NextCandidate` picks the first buzz in order whose
   participant is neither excluded nor gone; with none it moves to `Open`,
-  and the next buzz becomes the answerer. `Reopen` clears the queue and
+  and the next buzz becomes the answerer. If the queue is at its cap (128)
+  at that point, nobody could buzz, so it is cleared as by `Reopen` and the
+  reply is `reopened` (#832). `Reopen` clears the queue and
   opens; excluded participants stay excluded (`excluded` on buzz).
 - If the answerer leaves (`Leave`, or the grace period expires) before being
   judged, the phase stays `Locked` with no answerer and nothing is recorded
