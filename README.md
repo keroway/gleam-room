@@ -163,7 +163,8 @@ the full MVP acceptance scenario from
    presence, with the host marked （司会）. Opening `/r/` with a code that has
    no room explains that the room was not found and creates nothing.
 3. Open 「会場表示を開く」 from the host's panel (`/r/<code>/display`). It
-   shows the phase and the order in large type and has no buttons.
+   shows the phase and the order in large type and has no controls (only a
+   retry button once automatic reconnect gives up, #812).
 4. BUZZ is disabled until the host presses 「受付開始」. Then press buzz in
    the order Bob, Alice, Carol. All clients and the display should show the
    identical ordering B → A → C and Bob as the answerer.

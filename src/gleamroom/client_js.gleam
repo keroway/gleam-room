@@ -18,6 +18,8 @@
 ///   page's room state and re-render) and `handleServerMessage(message)`
 ///
 /// and may call `handleConnectionError(code)` from its `error` case.
+/// It may also declare `function handleReconnectGiveUp()`, called when the
+/// automatic reconnect attempts are used up (`lastJoin` is still set).
 /// The test extractor (`test/client/extract.mjs`) resolves the same
 /// concatenation, so the client JS tests exercise the spliced result.
 pub const shared =
@@ -82,6 +84,7 @@ pub const shared =
     if (!lastJoin) return;
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       log(\"giving up automatic reconnect\");
+      if (typeof handleReconnectGiveUp === \"function\") handleReconnectGiveUp();
       return;
     }
     reconnectAttempts += 1;
