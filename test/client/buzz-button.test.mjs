@@ -12,6 +12,7 @@ import {
   buzzAccepted,
   roundReset,
   phaseChanged,
+  reopened,
   reply,
   error,
   lastSent,
@@ -79,6 +80,57 @@ test("BUZZ が拒否されたらボタンが有効に戻る（rate_limited な�
     send(socket, reply(request_id, error("rate_limited")));
     assert.equal(client.isDisabled("buzz"), false, "拒否後もボタンが無効のまま");
     assert.match(client.textOf("notice"), /少し待って/, "拒否理由が操作欄に出ていない（#782）");
+  } finally {
+    client.dispose();
+  }
+});
+
+const fullQueue = Array.from({ length: 128 }, (_, i) => ({
+  participant_id: `past${i}`,
+  display_name: `Past${i}`,
+  position: i + 1,
+}));
+
+function rejectedByRoundFull(client) {
+  const socket = joinAs(client, buzzerState({ phase: "locked", buzzes: fullQueue }));
+  client.click("buzz");
+  send(socket, reply(lastSent(socket, "buzz").request_id, error("round_full")));
+  assert.match(client.textOf("notice"), /上限（128件）.*次の問題/, "上限の案内が出ていない");
+  return socket;
+}
+
+test("押順が上限で拒否されたら理由を表示し、次の問題で消えて BUZZ を送れる（#813）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByRoundFull(client);
+    send(socket, roundReset(2, 2));
+    assert.equal(client.textOf("notice"), "", "次の問題でも上限の案内が残っている");
+    send(socket, phaseChanged(3, "open", 2));
+    client.click("buzz");
+    assert.equal(lastSent(socket, "buzz").round_id, 2);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("受付し直しで押順が空になったら上限の案内を消す（#813）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByRoundFull(client);
+    send(socket, reopened(2));
+    assert.equal(client.textOf("notice"), "");
+    assert.equal(client.isDisabled("buzz"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("state で次の問題に追いついた場合も上限の案内を消す（#813）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByRoundFull(client);
+    send(socket, buzzerState({ revision: 5, roundId: 2 }));
+    assert.equal(client.textOf("notice"), "");
   } finally {
     client.dispose();
   }

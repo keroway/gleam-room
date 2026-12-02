@@ -907,6 +907,8 @@ pub fn index_html() -> String {
     reconnectAttempts = 0;
     instanceId = message.room_instance_id;
     revision = message.revision;
+    // 通知を取りこぼして state で追いついた場合も、古い問題の案内は残さない。
+    if (roundId !== message.round_id || message.buzzes.length === 0) clearRoundFullNotice();
     roundId = message.round_id;
     clearSyncRetry();
     syncRetries = 0;
@@ -1023,6 +1025,7 @@ pub fn index_html() -> String {
         phase = \"waiting\";
         answererId = null;
         excluded = [];
+        clearRoundFullNotice();
         holdNextQuestion();
         renderBuzzes();
         log(`round reset: next question (round ${roundId})`);
@@ -1081,6 +1084,7 @@ pub fn index_html() -> String {
         buzzes = [];
         answererId = null;
         phase = \"open\";
+        clearRoundFullNotice();
         renderBuzzes();
         log(\"reopened\");
         break;
@@ -1161,7 +1165,13 @@ pub fn index_html() -> String {
     excluded: \"この問題では誤答になったので、もう押せません\",
     unchanged: \"その結果はすでにその判定です\",
     rate_limited: \"操作が多すぎて受け付けられませんでした。少し待ってからもう一度お試しください\",
+    round_full: \"この問題は押順が上限（128件）に達したため、BUZZ を受け付けられません。次の問題を待ってください\",
   };
+
+  // 押順の上限の案内（#813）は、押順が空になる次の問題・受付し直しで古くなる。
+  function clearRoundFullNotice() {
+    if (noticeEl.textContent === COMMAND_PROBLEMS.round_full) noticeEl.textContent = \"\";
+  }
 
   // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
   const RESUME_FAILURES = {
