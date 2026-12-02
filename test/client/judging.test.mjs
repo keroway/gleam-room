@@ -375,6 +375,63 @@ test("訂正後に受付し直して次の回答者が誤答なら、進行欄�
   }
 });
 
+test("再同期しても、直近の誤答より前の正解訂正を進行欄に出さない（#833）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(
+      socket,
+      asHost({
+        phase: "locked",
+        revision: 9,
+        excluded: ["alice", "bob"],
+        buzzes: [{ participant_id: "bob", display_name: "Bob", position: 1 }],
+        results: [result(1, "alice", "Alice", "correct"), result(1, "bob", "Bob", "incorrect")],
+      }),
+    );
+    assert.match(client.textOf("phase"), /回答者がいません/);
+    assert.doesNotMatch(client.textOf("phase"), /正解に訂正/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("最後の判定を正解に訂正した状態への再同期は、訂正の案内を保つ（#833）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({
+        phase: "locked",
+        excluded: ["alice"],
+        buzzes: [{ participant_id: "alice", display_name: "Alice", position: 1 }],
+        results: [result(1, "alice", "Alice", "correct")],
+      }),
+    );
+    assert.match(client.textOf("phase"), /Alice.*正解に訂正/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("受付し直しで押順から消えた人の訂正は、再同期で出さない（#833）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({
+        phase: "locked",
+        excluded: ["alice"],
+        buzzes: [{ participant_id: "bob", display_name: "Bob", position: 1 }],
+        results: [result(1, "alice", "Alice", "correct")],
+      }),
+    );
+    assert.doesNotMatch(client.textOf("phase"), /正解に訂正/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("訂正の通知が2回のクリックの間に届いても、逆向きの訂正を送らない", () => {
   const client = startClient();
   try {
