@@ -1274,6 +1274,14 @@ pub fn index_html() -> String {
           break;
         }
         pending.delete(message.request_id);
+        // 退出の成立はこの応答だけで判断する。切断だけでは分からない（#810）。
+        if (message.result.type === \"left\") {
+          if (message.request_id === leaveRequestId) {
+            endParticipation(\"退出しました\", \"disconnected\");
+            log(\"left the room\");
+          }
+          break;
+        }
         // 退出そのものが拒否された（#808）。まだ参加中なので、もう一度退出できる。
         if (message.request_id === leaveRequestId && message.result.type === \"error\") {
           leavingSocket = null;
@@ -1420,7 +1428,8 @@ pub fn index_html() -> String {
   // 明示的な退出（#766）。サーバはすぐに参加者を外し、token は使えなくなる。
   // 接続を閉じるだけ（タブを閉じる・再読み込み）は退出ではない。
   // 送れなかった・拒否された場合は退出していないので、復帰情報を残して再試行できる
-  // ようにする（#808）。成立するとサーバが接続を閉じるので、閉じた時点で終える。
+  // ようにする（#808）。成立はサーバの left 応答で判断する。応答の前に切れたら
+  // 復帰情報を残して、通常の再接続に任せる（#810）。
   leaveButton.addEventListener(\"click\", () => {
     if (leavingSocket) return;
     const sent = socket;
@@ -1435,8 +1444,8 @@ pub fn index_html() -> String {
     leaveButton.disabled = true;
     sent.addEventListener(\"close\", () => {
       if (leavingSocket !== sent) return;
-      endParticipation(\"退出しました\", \"disconnected\");
-      log(\"left the room\");
+      leavingSocket = null;
+      leaveRequestId = null;
     });
   });
 

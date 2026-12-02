@@ -245,6 +245,29 @@ test("session_replaced なら再接続せず、別の画面で接続し直した
   }
 });
 
+function confirmLeave(socket) {
+  const { request_id } = lastSent(socket, "leave");
+  send(socket, { type: "reply", request_id, result: { type: "left" } });
+}
+
+test("left 応答の前に切れたら復帰情報を残し、resume で戻る（#810）", () => {
+  const client = startClient();
+  try {
+    const socket = joinWithToken(client);
+    client.click("leave");
+    socket.handlers.close?.({ code: 1006, wasClean: false });
+    assert.notEqual(saved(client), null);
+    assert.equal(client.pendingTimers(), 1);
+    client.runTimers();
+    const next = client.latestSocket();
+    assert.notEqual(next, socket);
+    next.handlers.open?.();
+    assert.ok(lastSent(next, "resume"), "resume を送っていない");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("Leave は leave を送って token を捨て、再接続しない", () => {
   const client = startClient();
   try {
@@ -252,9 +275,10 @@ test("Leave は leave を送って token を捨て、再接続しない", () => 
     assert.equal(client.isDisabled("leave"), false);
     client.click("leave");
     assert.ok(lastSent(socket, "leave"), "leave を送っていない");
-    // サーバが接続を閉じて退出が成立するまでは、復帰情報を残す（#808）。
+    // サーバの left 応答で退出が成立するまでは、復帰情報を残す（#808, #810）。
     assert.notEqual(saved(client), null);
     assert.equal(client.isDisabled("leave"), true);
+    confirmLeave(socket);
     socket.handlers.close?.();
     assert.equal(saved(client), null);
     assert.equal(client.pendingTimers(), 0, "退出後に再接続を予約した");
@@ -299,7 +323,7 @@ test("Leave が rate_limited で拒否されたら復帰情報を残し、再度
     assert.notEqual(saved(client), null);
     assert.equal(client.isDisabled("leave"), false);
     client.click("leave");
-    socket.handlers.close?.();
+    confirmLeave(socket);
     assert.equal(saved(client), null);
   } finally {
     client.dispose();

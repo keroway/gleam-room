@@ -1301,7 +1301,18 @@ pub fn ws_leave_tells_others_the_participant_left_test() {
   let bob_buffer = join_room_and_drain(bob, bob_buffer, room_code, "Bob")
   let #(_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
 
-  send_client_message(alice, json.object([#("type", json.string("leave"))]))
+  send_client_message(
+    alice,
+    json.object([
+      #("type", json.string("leave")),
+      #("request_id", json.string("l1")),
+    ]),
+  )
+  // 成立の応答が、close より先に届く（#810）。
+  let #(confirmed, alice_buffer) = recv_text_message(alice, alice_buffer)
+  // test/client の confirmLeave が組み立てる形と同じ。
+  assert confirmed
+    == "{\"type\":\"reply\",\"request_id\":\"l1\",\"result\":{\"type\":\"left\"}}"
   let assert <<>> = recv_close_frame(alice, alice_buffer)
   let #(left, _) = recv_text_message(bob, bob_buffer)
   assert string.contains(left, "\"type\":\"participant_left\"")
