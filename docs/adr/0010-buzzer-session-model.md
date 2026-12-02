@@ -69,7 +69,8 @@ the detailed tables live in [`docs/buzzer-session.md`](../buzzer-session.md).
    protocol is `v: 2`. The server will accept the MVP protocol (v1) only until
    the first PR that changes the buzzer wire contract (#765) is merged; after
    that, v1 joins are rejected with `client_outdated`, and a v2 client that
-   sees a different `server_version` asks the user to reload.
+   sees a different `protocol_version` in `state` asks the user to reload
+   (see the JSON example in [`mvp.md`](../mvp.md)).
 
 10. **Planning Poker is out of scope.** It keeps its MVP identity and
     permission model; #688 / #694 stay under their own constraints. The
