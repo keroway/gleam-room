@@ -252,11 +252,43 @@ test("Leave は leave を送って token を捨て、再接続しない", () => 
     assert.equal(client.isDisabled("leave"), false);
     client.click("leave");
     assert.ok(lastSent(socket, "leave"), "leave を送っていない");
-    assert.equal(saved(client), null);
+    // サーバが接続を閉じて退出が成立するまでは、復帰情報を残す（#808）。
+    assert.notEqual(saved(client), null);
     assert.equal(client.isDisabled("leave"), true);
     socket.handlers.close?.();
+    assert.equal(saved(client), null);
     assert.equal(client.pendingTimers(), 0, "退出後に再接続を予約した");
     assert.equal(client.sockets.length, 1);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("Leave を送れないときは退出済みにせず、復帰情報を残す（#808）", () => {
+  const client = startClient();
+  try {
+    const socket = joinWithToken(client);
+    socket.readyState = WebSocket.CLOSING;
+    client.click("leave");
+    assert.equal(lastSent(socket, "leave"), undefined);
+    assert.notEqual(saved(client), null);
+    assert.notEqual(client.connectionState(), "disconnected");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("Leave が rate_limited で拒否されたら復帰情報を残し、再度退出できる（#808）", () => {
+  const client = startClient();
+  try {
+    const socket = joinWithToken(client);
+    client.click("leave");
+    send(socket, { type: "error", code: "rate_limited", message: "x" });
+    assert.notEqual(saved(client), null);
+    assert.equal(client.isDisabled("leave"), false);
+    client.click("leave");
+    socket.handlers.close?.();
+    assert.equal(saved(client), null);
   } finally {
     client.dispose();
   }

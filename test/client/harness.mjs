@@ -159,19 +159,19 @@ export function startClient({
         // ブラウザは open/close イベント発火前に readyState を更新してから
         // ハンドラを呼ぶ。テストは socket.handlers.open?.() 等でイベントを
         // 直接発火させるため、その経路でも readyState が追従するようにする。
-        if (type === "open") {
-          this.handlers.open = (...args) => {
-            this.readyState = this.constructor.OPEN;
-            return fn(...args);
-          };
-        } else if (type === "close") {
-          this.handlers.close = (...args) => {
-            this.readyState = this.constructor.CLOSED;
-            return fn(...args);
-          };
-        } else {
-          this.handlers[type] = fn;
-        }
+        // ブラウザ同様、同じ種類のリスナーは登録順にすべて呼ぶ。
+        const previous = this.handlers[type];
+        const state =
+          type === "open"
+            ? this.constructor.OPEN
+            : type === "close"
+              ? this.constructor.CLOSED
+              : null;
+        this.handlers[type] = (...args) => {
+          if (state !== null) this.readyState = state;
+          if (previous) previous(...args);
+          return fn(...args);
+        };
       }
       send(data) {
         this.sent.push(data);

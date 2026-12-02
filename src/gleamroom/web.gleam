@@ -1250,6 +1250,11 @@ pub fn index_html() -> String {
     if (Object.hasOwn(COMMAND_PROBLEMS, message.code)) {
       noticeEl.textContent = COMMAND_PROBLEMS[message.code];
     }
+    // 退出が拒否された（#808）。まだ参加中なので、もう一度退出できるようにする。
+    if (leaving && message.code === \"rate_limited\") {
+      leaving = false;
+      leaveButton.disabled = !isConnected;
+    }
     // 押下済みだとサーバが言うのに手元の一覧に無いなら、どこかで通知を
     // 取りこぼしている。内容を推測せず state を取り直す（#765）。
     if (message.code === \"already_buzzed\") requestSync();
@@ -1406,10 +1411,25 @@ pub fn index_html() -> String {
   });
   // 明示的な退出（#766）。サーバはすぐに参加者を外し、token は使えなくなる。
   // 接続を閉じるだけ（タブを閉じる・再読み込み）は退出ではない。
+  // 送れなかった・拒否された場合は退出していないので、復帰情報を残して再試行できる
+  // ようにする（#808）。成立するとサーバが接続を閉じるので、閉じた時点で終える。
+  let leaving = false;
   leaveButton.addEventListener(\"click\", () => {
-    sendIfOpen({ type: \"leave\" });
-    endParticipation(\"退出しました\", \"disconnected\");
-    log(\"left the room\");
+    if (leaving) return;
+    const leavingSocket = socket;
+    if (!sendIfOpen({ type: \"leave\" })) {
+      noticeEl.textContent = \"退出を送信できませんでした。接続を確認して、もう一度お試しください\";
+      return;
+    }
+    noticeEl.textContent = \"\";
+    leaving = true;
+    leaveButton.disabled = true;
+    leavingSocket.addEventListener(\"close\", () => {
+      if (!leaving || socket !== null && socket !== leavingSocket) return;
+      leaving = false;
+      endParticipation(\"退出しました\", \"disconnected\");
+      log(\"left the room\");
+    });
   });
 
   // 部屋を作る（#767）。作成が確定する（部屋コード付きの state が届く）
