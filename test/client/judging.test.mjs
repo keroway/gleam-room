@@ -366,6 +366,42 @@ test("結果をコピーでき、コピー API が無ければ選択してコピ
   }
 });
 
+test("コピー API の応答待ち中に訂正が入り、その後拒否されても、代替コピーは訂正後の結果になる（#811）", async () => {
+  let rejectWrite;
+  let copiedText = null;
+  let resultsEl = null;
+  const client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((_, reject) => {
+          rejectWrite = reject;
+        }),
+    },
+    execCommand: () => {
+      copiedText = resultsEl.value;
+      return true;
+    },
+  });
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ phase: "finished", results: [result(1, "alice", "Alice", "incorrect")] }),
+    );
+    resultsEl = client.node("results-text");
+    client.click("copy-results");
+    send(socket, resultCorrected(2, 1, "alice", "correct"));
+    rejectWrite(new Error("denied"));
+    // harness が setTimeout を差し替えるので、microtask を流すには setImmediate を使う
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(resultsEl.value, /1位 Alice 1点（正解1・誤答0）/);
+    assert.match(resultsEl.value, /第1問 Alice 正解/);
+    assert.equal(copiedText, resultsEl.value);
+    assert.match(client.textOf("export-result"), /コピーしました/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {
