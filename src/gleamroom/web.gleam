@@ -112,7 +112,7 @@ pub fn index_html() -> String {
 <p id=\"phase\" aria-live=\"polite\" hidden></p>
 <p id=\"notice\" role=\"status\" aria-live=\"polite\"></p>
 
-<p id=\"player-help\" hidden>司会が受付を始めたら BUZZ を押してください。一番早く押した人が回答者です。押せるのは1問につき1回です。</p>
+<p id=\"player-help\" hidden>司会が受付を始めたら BUZZ を押してください。一番早く押した人が回答者です。同じ押した順に加われるのは1回だけです。司会が受付し直したときは、誤答した人を除いてもう一度押せます。</p>
 <button id=\"buzz\" disabled>BUZZ</button>
 
 <section id=\"host-panel\" hidden aria-labelledby=\"host-heading\">

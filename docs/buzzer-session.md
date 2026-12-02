@@ -137,7 +137,9 @@ Rules:
 
 - The buzz queue and positions follow mailbox order, as in the MVP. The
   per-question queue cap stays `max_buzzes_per_round = 128` (#691).
-- A participant buzzes at most once per question (`already_buzzed`).
+- A participant joins the same buzz queue at most once (`already_buzzed`).
+  When the queue is cleared (`Reopen`, or `NextCandidate` on a full queue),
+  everyone not excluded may buzz again in the same question.
 - `JudgeCorrect`: answerer +1 point; the question closes (`Waiting`).
 - `JudgeIncorrect`: 0 points; the answerer is *excluded* for this question
   and cannot buzz again in it. The host then chooses `NextCandidate` (next
