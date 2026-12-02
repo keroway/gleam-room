@@ -180,7 +180,9 @@ Rules:
   answers next.
 - After `JudgeIncorrect` the phase stays `Locked` with no answerer; buzzes
   are still queued. `NextCandidate` picks the first buzz in order whose
-  participant is neither excluded nor gone; with none it moves to `Open`,
+  participant is neither excluded nor gone, taking connected participants
+  first; one disconnected within the grace period is picked only when no
+  connected entry is left (#838). With none it moves to `Open`,
   and the next buzz becomes the answerer. If the queue is at its cap (128)
   at that point, nobody could buzz, so it is cleared as by `Reopen` and the
   reply is `reopened` (#832). `Reopen` clears the queue and

@@ -2008,6 +2008,40 @@ pub fn the_next_candidate_skips_someone_who_left_test() {
   assert list.length(room.buzz_snapshot(state)) == 3
 }
 
+/// 切断中の人より接続中の候補を先に選ぶ。押順は変わらず、再接続した人は
+/// 次の候補に戻る（#838）。
+pub fn the_next_candidate_prefers_someone_connected_test() {
+  let #(state, host, alice, bob, carol) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(carol, 1))
+  let #(state, _) = room.apply_command(state, room.Disconnect(bob))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+
+  let #(next, _) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert next.answerer == option.Some(carol)
+  assert next.buzzes == state.buzzes
+
+  let #(back, _) = room.apply_command(state, room.Reconnect(bob))
+  let #(back, _) = room.apply_command(back, room.NextCandidate(host, 1))
+  assert back.answerer == option.Some(bob)
+}
+
+/// 接続中の候補がいなければ、復帰猶予中の人を回答者にする（#838）。
+pub fn the_next_candidate_falls_back_to_a_disconnected_one_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let #(state, _) = room.apply_command(state, room.Disconnect(bob))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+
+  let #(next, _) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert next.answerer == option.Some(bob)
+  assert next.phase == room.Locked
+}
+
 /// 回答者が退出したら、判定を残さず次の候補へ進める。押順と得点は変わらず、
 /// 退出した人への古い判定は通らない（#820）。
 pub fn when_the_answerer_leaves_the_next_candidate_can_answer_test() {
