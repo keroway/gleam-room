@@ -532,15 +532,17 @@ fn judge(
   }
 }
 
-/// The next buzz in order that may still answer: not excluded and still in
-/// the room (#769). A participant who left keeps their buzz on screen but is
-/// passed over.
+/// The next buzz in order that may still answer: not excluded, still in the
+/// room (#769) and not the host (#827). A participant who left, or became
+/// host, keeps their buzz on screen but is passed over.
 fn next_candidate(state: RoomState) -> #(RoomState, RoomEvent) {
   let candidate =
     buzz_snapshot(state)
     |> list.find(fn(b) {
       !list.contains(state.excluded, b.participant_id)
-      && list.any(state.participants, fn(p) { p.id == b.participant_id })
+      && list.any(state.participants, fn(p) {
+        p.id == b.participant_id && p.role == Player
+      })
     })
   let revision = next_revision(state)
   case candidate {
@@ -610,8 +612,14 @@ fn apply_transfer_host(
             _, _ -> p
           }
         })
+      // 司会は自分の回答を採点できない。回答者が司会になったら、判定を
+      // 記録せず回答者なしの Locked にする（#827）。
+      let answerer = case state.answerer == option.Some(to) {
+        True -> option.None
+        False -> state.answerer
+      }
       Ok(#(
-        RoomState(..state, participants:, revision:),
+        RoomState(..state, participants:, answerer:, revision:),
         HostTransferred(by, to, revision),
       ))
     }
