@@ -167,6 +167,17 @@ test("回答者の退出後に参加・再同期した画面は、誤答と案�
   }
 });
 
+test("誤答者がいる状態で再同期した画面は、回答者なしの理由を誤答と断定しない（#820）", () => {
+  const client = startClient();
+  try {
+    joinAs(client, asHost({ phase: "locked", excluded: ["alice"] }));
+    assert.match(client.textOf("phase"), /回答者がいません/);
+    assert.doesNotMatch(client.textOf("phase"), /誤答でした/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("受付し直すと押した順が消えて受付中に戻る", () => {
   const client = startClient();
   try {
