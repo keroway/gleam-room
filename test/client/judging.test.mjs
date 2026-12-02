@@ -124,6 +124,49 @@ test("誤答の後は次の候補か受付し直しを選べ、次の候補が�
   }
 });
 
+test("回答者が退出したら、判定は押せず次の候補か受付し直しを選べる（#820）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, buzzAccepted(3, { participantId: "bob", displayName: "Bob", position: 2 }));
+    send(socket, participantLeft(4, "alice"));
+    assert.match(client.textOf("phase"), /回答者が退出しました/);
+    const enabled = () => JUDGE_BUTTONS.filter((id) => !client.isDisabled(id));
+    assert.deepEqual(enabled(), ["next-candidate", "reopen"]);
+    assert.deepEqual(client.childTextContents("buzzes"), ["Alice", "Bob"]);
+
+    send(socket, answererChanged(5, "bob", "locked"));
+    assert.match(client.textOf("phase"), /回答者：Bob/);
+    send(socket, judged(6, { participantId: "bob", displayName: "Bob", judgment: "incorrect" }));
+    assert.match(client.textOf("phase"), /誤答でした/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("回答者でない人の退出では回答者は変わらない（#820）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, participantLeft(3, "bob"));
+    assert.match(client.textOf("phase"), /回答者：Alice/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("回答者の退出後に参加・再同期した画面は、誤答と案内しない（#820）", () => {
+  const client = startClient();
+  try {
+    joinAs(client, asHost({ phase: "locked" }));
+    assert.match(client.textOf("phase"), /回答者が退出しました/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("受付し直すと押した順が消えて受付中に戻る", () => {
   const client = startClient();
   try {

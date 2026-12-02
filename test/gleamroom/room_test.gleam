@@ -1939,6 +1939,38 @@ pub fn the_next_candidate_skips_someone_who_left_test() {
   assert list.length(room.buzz_snapshot(state)) == 3
 }
 
+/// 回答者が退出したら、判定を残さず次の候補へ進める。押順と得点は変わらず、
+/// 退出した人への古い判定は通らない（#820）。
+pub fn when_the_answerer_leaves_the_next_candidate_can_answer_test() {
+  let #(state, host, alice, bob, _) = judging_room()
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+
+  // 切断（猶予内）では回答者のまま。
+  let #(away, _) = room.apply_command(state, room.Disconnect(alice))
+  assert away.answerer == option.Some(alice)
+
+  let #(left, _) = room.apply_command(state, room.Leave(alice))
+  assert left.answerer == option.None
+  assert left.phase == room.Locked
+  assert left.judgments == []
+  assert left.excluded == []
+  assert left.buzzes == state.buzzes
+
+  let #(same, stale) =
+    room.apply_command(left, room.JudgeCorrect(host, 1, alice))
+  assert stale == room.CommandRejected(room.InvalidPhase)
+  assert same == left
+
+  let #(_, reopened) = room.apply_command(left, room.Reopen(host, 1))
+  let assert room.Reopened(..) = reopened
+
+  let #(next, _) = room.apply_command(left, room.NextCandidate(host, 1))
+  assert next.answerer == option.Some(bob)
+  let #(_, stale) = room.apply_command(next, room.JudgeCorrect(host, 1, alice))
+  assert stale == room.CommandRejected(room.InvalidTarget)
+}
+
 /// 判定の訂正は差分を一度だけ反映する。同じ訂正の再送は拒否され、次の
 /// 問題へ進んだ後も前の問題を訂正できる。会が終わったら訂正できない。
 pub fn a_correction_applies_once_and_works_for_earlier_questions_test() {

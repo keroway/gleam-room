@@ -242,6 +242,8 @@ pub fn index_html() -> String {
   // 判定（#769）。回答者・この問題で誤答になった人・会の全判定は、どれも
   // サーバの state と通知だけで決める。得点と順位は results から数える。
   let answererId = null;
+  // 回答者が退出して回答者なしになった（#820）。誤答の案内と区別する。
+  let answererLeft = false;
   let excluded = [];
   let results = [];
   // 訂正したばかりの記録（\"round:participant\" → timer）。訂正の通知が届くと
@@ -552,6 +554,13 @@ pub fn index_html() -> String {
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
+          // この問題で誤答が一人もいなければ、回答者なしの理由は退出だけ。
+          // 通知を受けていない画面（途中参加・再同期）もこれで案内できる。
+          if (answererLeft || excluded.length === 0) {
+            return selfRole === \"host\"
+              ? \"回答者が退出しました。「次の候補へ」か「受付し直す」を選んでください\"
+              : \"回答者が退出しました。次の回答者を待っています\";
+          }
           // 誤答のあとに結果履歴で正解へ訂正されても段階は変わらない（#781）。
           const corrected = correctNamesInRound();
           if (corrected !== null) {
@@ -947,6 +956,7 @@ pub fn index_html() -> String {
     participants = new Map(message.participants.map((p) => [p.participant_id, p]));
     buzzes = message.buzzes;
     answererId = message.answerer_id ?? null;
+    answererLeft = false;
     excluded = message.excluded ?? [];
     results = message.results ?? [];
     setConnected(true);
@@ -977,6 +987,11 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         participants.delete(message.participant_id);
+        // サーバと同じ規則で、退出した回答者を外す（#820）。
+        if (message.participant_id === answererId) {
+          answererId = null;
+          answererLeft = true;
+        }
         renderParticipants();
         log(`left: ${message.participant_id}`);
         break;
@@ -1058,6 +1073,7 @@ pub fn index_html() -> String {
         });
         if (message.judgment === \"incorrect\") excluded.push(message.participant_id);
         answererId = null;
+        answererLeft = false;
         phase = message.phase;
         log(`judged: ${message.display_name} ${message.judgment}`);
         break;
@@ -1072,6 +1088,7 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         answererId = message.answerer_id;
+        answererLeft = false;
         phase = message.phase;
         log(`answerer: ${answererId === null ? \"none\" : nameOf(answererId)}`);
         break;
