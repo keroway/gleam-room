@@ -178,6 +178,33 @@ test("誤答者がいる状態で再同期した画面は、回答者なしの�
   }
 });
 
+test("回答者に司会を渡したら、判定は押せず次の候補か受付し直しを選べる（#827）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asPlayer("alice"));
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 3, from: "host", to: "alice" });
+    assert.match(client.textOf("phase"), /回答者が司会になりました/);
+    const enabled = JUDGE_BUTTONS.filter((id) => !client.isDisabled(id));
+    assert.deepEqual(enabled, ["next-candidate", "reopen"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("司会移譲後に再同期した画面は、回答者の退出と案内しない（#827）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({ phase: "locked", buzzes: [{ participant_id: "host", display_name: "Host", position: 1 }] }),
+    );
+    assert.match(client.textOf("phase"), /回答者がいません/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("受付し直すと押した順が消えて受付中に戻る", () => {
   const client = startClient();
   try {

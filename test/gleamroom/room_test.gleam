@@ -1503,6 +1503,36 @@ pub fn the_host_role_moves_only_to_a_connected_player_test() {
   assert old_host == room.CommandRejected(room.Forbidden)
 }
 
+pub fn an_answerer_who_becomes_host_stops_answering_test() {
+  let #(state, host, alice) = hosted_room()
+  let #(open, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  let #(locked, _) = room.apply_command(open, room.Buzz(alice, 1))
+  let #(moved, _) = room.apply_command(locked, room.TransferHost(host, alice))
+  assert moved.answerer == option.None
+  assert moved.phase == room.Locked
+  assert moved.buzzes == locked.buzzes
+  let #(_, judged) =
+    room.apply_command(moved, room.JudgeCorrect(alice, 1, alice))
+  assert judged == room.CommandRejected(room.InvalidPhase)
+}
+
+pub fn the_next_candidate_passes_over_the_host_test() {
+  let #(state, host, alice) = hosted_room()
+  let bob = room.participant_id("bob")
+  let carol = room.participant_id("carol")
+  let #(state, _) = room.apply_command(state, room.Join(bob, "Bob"))
+  let #(state, _) = room.apply_command(state, room.Join(carol, "Carol"))
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(carol, 1))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let #(state, _) = room.apply_command(state, room.TransferHost(host, bob))
+  let #(next, _) = room.apply_command(state, room.NextCandidate(bob, 1))
+  assert next.answerer == option.Some(carol)
+}
+
 pub fn a_host_who_goes_away_stops_acceptance_test() {
   let #(state, host, alice) = hosted_room()
   let #(open, _) = room.apply_command(state, room.OpenAcceptance(host, 1))

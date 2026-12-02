@@ -244,7 +244,7 @@ pub fn index_html() -> String {
   // 判定（#769）。回答者・この問題で誤答になった人・会の全判定は、どれも
   // サーバの state と通知だけで決める。得点と順位は results から数える。
   let answererId = null;
-  // 回答者なしになった理由（\"left\" か \"incorrect\"、#820）。通知で見た場合だけ
+  // 回答者なしになった理由（\"left\"、\"incorrect\"、\"host\"、#820・#827）。通知で見た場合だけ
   // 分かり、state（途中参加・再同期）からは分からないので null。
   let noAnswererReason = null;
   let excluded = [];
@@ -560,8 +560,14 @@ pub fn index_html() -> String {
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
-          // この問題で誤答が一人もいなければ、回答者なしの理由は退出だけ。
-          if (noAnswererReason === \"left\" || excluded.length === 0) {
+          if (noAnswererReason === \"host\") {
+            return selfRole === \"host\"
+              ? \"回答者が司会になりました。「次の候補へ」か「受付し直す」を選んでください\"
+              : \"回答者が司会になりました。次の回答者を待っています\";
+          }
+          // 誤答がなく、押順に今の司会もいなければ、回答者なしの理由は退出だけ。
+          const hostInQueue = buzzes.some((b) => participants.get(b.participant_id)?.role === \"host\");
+          if (noAnswererReason === \"left\" || (excluded.length === 0 && !hostInQueue)) {
             return selfRole === \"host\"
               ? \"回答者が退出しました。「次の候補へ」か「受付し直す」を選んでください\"
               : \"回答者が退出しました。次の回答者を待っています\";
@@ -1169,6 +1175,11 @@ pub fn index_html() -> String {
         for (const [id, role] of [[message.from, \"player\"], [message.to, \"host\"]]) {
           const participant = participants.get(id);
           if (participant) participants.set(id, { ...participant, role });
+        }
+        // サーバと同じ規則で、司会になった回答者を外す（#827）。
+        if (message.to === answererId) {
+          answererId = null;
+          noAnswererReason = \"host\";
         }
         if (message.from === selfId) {
           selfRole = \"player\";
