@@ -534,16 +534,26 @@ fn judge(
 
 /// The next buzz in order that may still answer: not excluded, still in the
 /// room (#769) and not the host (#827). A participant who left, or became
-/// host, keeps their buzz on screen but is passed over.
+/// host, keeps their buzz on screen but is passed over. Connected entries come
+/// first (#838); a disconnected one, still within the grace period, is picked
+/// only when no connected one is left.
 fn next_candidate(state: RoomState) -> #(RoomState, RoomEvent) {
-  let candidate =
+  let eligible =
     buzz_snapshot(state)
-    |> list.find(fn(b) {
-      !list.contains(state.excluded, b.participant_id)
-      && list.any(state.participants, fn(p) {
-        p.id == b.participant_id && p.role == Player
-      })
+    |> list.filter_map(fn(b) {
+      case
+        list.contains(state.excluded, b.participant_id),
+        find_participant(state, b.participant_id)
+      {
+        False, Ok(Participant(role: Player, connected:, ..)) ->
+          Ok(#(b, connected))
+        _, _ -> Error(Nil)
+      }
     })
+  let candidate =
+    list.find(eligible, fn(e) { e.1 })
+    |> result.lazy_or(fn() { list.first(eligible) })
+    |> result.map(fn(e) { e.0 })
   let revision = next_revision(state)
   case candidate {
     Ok(b) -> #(
