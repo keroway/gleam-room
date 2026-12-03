@@ -114,6 +114,10 @@ pub type RoomState {
     /// Every judgment of the session, newest first (#769). Scores are
     /// derived from it, never stored separately.
     judgments: List(JudgmentRecord),
+    /// Everyone but the host at the moment the session ended, oldest first
+    /// (#843). Empty until `Finished`; a later `Leave` does not change it, so
+    /// the exported ranking stays the same.
+    final_players: List(Participant),
   )
 }
 
@@ -127,6 +131,7 @@ pub fn new_state() -> RoomState {
     answerer: option.None,
     excluded: [],
     judgments: [],
+    final_players: [],
   )
 }
 
@@ -325,6 +330,8 @@ pub type Snapshot {
     excluded: List(ParticipantId),
     /// Every judgment of the session, oldest first (#769).
     results: List(JudgmentRecord),
+    /// See `RoomState.final_players` (#843).
+    final_players: List(Participant),
   )
 }
 
@@ -427,7 +434,9 @@ pub fn apply_command(
       })
     EndSession(by) ->
       host_command(state, by, state.round_id, fn(_phase) {
-        Ok(set_phase(state, Finished))
+        let final_players =
+          list.filter(snapshot(state), fn(p) { p.role != Host })
+        Ok(set_phase(RoomState(..state, final_players:), Finished))
       })
     Disconnect(id) -> apply_presence(state, id, False)
     Reconnect(id) -> apply_presence(state, id, True)
@@ -871,6 +880,7 @@ pub fn full_snapshot(state: RoomState, instance_id: String) -> Snapshot {
     answerer: state.answerer,
     excluded: state.excluded,
     results: list.reverse(state.judgments),
+    final_players: state.final_players,
   )
 }
 

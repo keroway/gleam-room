@@ -1498,6 +1498,36 @@ pub fn ws_host_resumes_with_the_host_token_test() {
   tcp_close(again)
 }
 
+/// 終了後に参加者が退出しても、取り直した state の final_players に残る（#843）。
+pub fn ws_finished_state_keeps_the_final_players_after_a_leave_test() {
+  let port = start_buzzer_server()
+  let #(host, host_buffer) = handshake(port, 50)
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let #(room_code, host_buffer) = create_and_drain(host, host_buffer, "Host")
+  send_client_message(alice, join_message(room_code, "Alice"))
+  let #(joined, _alice_buffer) = recv_text_message(alice, alice_buffer)
+  let alice_id = string_field(joined, "self_id")
+
+  send_client_message(
+    host,
+    json.object([#("type", json.string("end_session"))]),
+  )
+  let #(_, host_buffer) = recv_until_type(host, host_buffer, "phase_changed")
+  send_client_message(alice, json.object([#("type", json.string("leave"))]))
+  let #(_, host_buffer) = recv_until_type(host, host_buffer, "participant_left")
+
+  send_client_message(host, json.object([#("type", json.string("sync"))]))
+  let #(state, _host_buffer) = recv_until_type(host, host_buffer, "state")
+  assert string.contains(
+    state,
+    "\"final_players\":[{\"participant_id\":\""
+      <> alice_id
+      <> "\",\"display_name\":\"Alice\",\"connected\":true,\"role\":\"player\"}]",
+  )
+  tcp_close(alice)
+  tcp_close(host)
+}
+
 /// `type` の通知が届くまで読み進める（間に届く他の通知は読み捨てる）。
 fn recv_until_type(
   socket: TcpSocket,

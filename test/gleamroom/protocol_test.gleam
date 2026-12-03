@@ -321,6 +321,7 @@ pub fn encode_state_test() {
       results: [
         protocol.JudgedAnswer(1, ParticipantId("p2"), "Bob", protocol.Incorrect),
       ],
+      final_players: None,
       resume_token: None,
       created_room_id: None,
       host_token: None,
@@ -399,12 +400,43 @@ pub fn encode_state_for_a_display_test() {
       answerer_id: None,
       excluded: [],
       results: [],
+      final_players: None,
       resume_token: None,
       created_room_id: None,
       host_token: None,
     ))
   assert string.contains(encoded, "\"self_role\":\"display\"")
   assert !string.contains(encoded, "self_id")
+}
+
+/// 終了後の state は終了時点の参加者を final_players に持つ（#843）。
+/// 画面側は test/client/final-ranking.test.mjs が同じ形を読む。
+pub fn encode_finished_state_test() {
+  let encoded =
+    protocol.encode_server_message(State(
+      instance_id: "i1",
+      self_id: None,
+      self_role: protocol.DisplayRole,
+      round_id: 1,
+      revision: 3,
+      phase: protocol.Finished,
+      participants: [],
+      buzzes: [],
+      answerer_id: None,
+      excluded: [],
+      results: [],
+      final_players: Some([
+        Participant(ParticipantId("alice"), "Alice", True, protocol.PlayerRole),
+        Participant(ParticipantId("bob"), "Bob", True, protocol.PlayerRole),
+      ]),
+      resume_token: None,
+      created_room_id: None,
+      host_token: None,
+    ))
+  assert string.contains(
+    encoded,
+    "\"final_players\":[{\"participant_id\":\"alice\",\"display_name\":\"Alice\",\"connected\":true,\"role\":\"player\"},{\"participant_id\":\"bob\",\"display_name\":\"Bob\",\"connected\":true,\"role\":\"player\"}]",
+  )
 }
 
 pub fn encode_reply_test() {
@@ -463,6 +495,7 @@ pub fn encode_state_for_the_creator_test() {
       answerer_id: None,
       excluded: [],
       results: [],
+      final_players: None,
       resume_token: Some("r"),
       created_room_id: Some("ABC234"),
       host_token: Some("h"),
