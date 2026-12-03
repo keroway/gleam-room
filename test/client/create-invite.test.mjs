@@ -397,6 +397,40 @@ test("末尾に / が付いた招待 URL も同じ部屋の招待として扱う
   }
 });
 
+for (const pathname of [`/r//${CODE}`, `//r/${CODE}`, `/r///${CODE}//`]) {
+  test(`連続する / を含む招待 URL も同じ部屋の招待として扱う (${pathname})（#855）`, () => {
+    const client = startClient({ pathname });
+    try {
+      assert.equal(client.node("room-id").value, CODE);
+      assert.equal(client.node("room-label").hidden, true);
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
+for (const pathname of [
+  `/r/${CODE}/display`,
+  `/r/${CODE}/display/`,
+  `/r//${CODE}/display`,
+  `/r/${CODE}//display`,
+  `//r/${CODE}/display//`,
+]) {
+  test(`会場表示の URL は同じ部屋を watch する (${pathname})（#855）`, () => {
+    const client = startClient({ pathname });
+    try {
+      assert.equal(client.sockets.length, 1);
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      const watch = JSON.parse(socket.sent[0]);
+      assert.equal(watch.type, "watch");
+      assert.equal(watch.room_id, CODE);
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
 test("サーバが受け付けない長さの部屋コードは招待として扱わない", () => {
   const client = startClient({ pathname: `/r/${"A".repeat(65)}` });
   try {
