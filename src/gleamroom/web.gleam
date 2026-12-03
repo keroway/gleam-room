@@ -983,6 +983,8 @@ pub fn index_html() -> String {
     selfId = message.self_role === \"display\" ? null : message.self_id;
     selfRole = message.self_role;
     phase = message.phase;
+    // 取りこぼしの間に最初の BUZZ まで進んでいても、受付は始まっている。
+    if (phase === \"open\" || phase === \"locked\") clearNotAcceptingNotice();
     // 作った部屋のコードは作成の応答でだけ届く（#767）。以後の再接続はこの
     // 部屋への resume/join になり、作成を繰り返さない。招待 URL にもしておき、
     // 再読み込みしても同じ部屋に戻れるようにする。
@@ -1112,6 +1114,7 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         phase = message.phase;
+        if (phase === \"open\") clearNotAcceptingNotice();
         if (phase === \"waiting\") answererId = null;
         // サーバの final_players と同じ規則で、終了の時点で確定する（#843）。
         if (phase === \"finished\") finalPlayers = currentPlayers();
@@ -1263,6 +1266,11 @@ pub fn index_html() -> String {
   // 押順の上限の案内（#813）は、押順が空になる次の問題・受付し直しで古くなる。
   function clearRoundFullNotice() {
     if (noticeEl.textContent === COMMAND_PROBLEMS.round_full) noticeEl.textContent = \"\";
+  }
+
+  // 受付前の拒否の案内（#846）は、受付が始まると古くなる。
+  function clearNotAcceptingNotice() {
+    if (noticeEl.textContent === COMMAND_PROBLEMS.not_accepting) noticeEl.textContent = \"\";
   }
 
   // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
