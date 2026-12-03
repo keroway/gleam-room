@@ -183,6 +183,22 @@ test("state で受付再開に追いついた場合も受付前の案内を消�
   }
 });
 
+test("state で追いついた時点で locked でも受付前の案内を消す（#846）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByNotAccepting(client);
+    send(socket, buzzerState({
+      revision: 5,
+      phase: "locked",
+      buzzes: [{ participant_id: "bob", display_name: "Bob", position: 1 }],
+    }));
+    assert.equal(client.textOf("notice"), "");
+    assert.equal(client.isDisabled("buzz"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("他参加者の受理通知の後に自分の BUZZ が拒否されたらボタンが有効に戻る（#710 の場面）", () => {
   const client = startClient();
   try {

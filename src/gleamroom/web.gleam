@@ -983,7 +983,8 @@ pub fn index_html() -> String {
     selfId = message.self_role === \"display\" ? null : message.self_id;
     selfRole = message.self_role;
     phase = message.phase;
-    if (phase === \"open\") clearNotAcceptingNotice();
+    // 取りこぼしの間に最初の BUZZ まで進んでいても、受付は始まっている。
+    if (phase === \"open\" || phase === \"locked\") clearNotAcceptingNotice();
     // 作った部屋のコードは作成の応答でだけ届く（#767）。以後の再接続はこの
     // 部屋への resume/join になり、作成を繰り返さない。招待 URL にもしておき、
     // 再読み込みしても同じ部屋に戻れるようにする。
