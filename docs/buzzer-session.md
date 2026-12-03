@@ -147,11 +147,14 @@ Rules:
   back to `Open`, clearing the queue first if it is full, #832) or `Reopen`
   (clear the queue, keep exclusions, `Open`).
 - `Skip`: closes the question with no points. The buzz order stays on
-  screen until `NextQuestion` (#768). While a closed question's order is
-  still there (after `Skip`, or the host leaving a locked question),
-  `OpenAcceptance` is rejected `invalid_phase`: reopening would queue new
-  buzzes behind the old ones and make someone other than the first buzzer
-  the answerer. The host moves on with `NextQuestion`.
+  screen until `NextQuestion` (#768). The room marks the question closed even
+  when nobody has buzzed (#847), so `OpenAcceptance` is rejected
+  `invalid_phase` and the host moves on with `NextQuestion`. The mark is sent
+  as `closed: true` on the `phase_changed` and on every `state` until then.
+- While a stopped question's order is still there (for example the host
+  leaving a locked question), `OpenAcceptance` is also rejected
+  `invalid_phase`: reopening would queue new buzzes behind the old ones and
+  make someone other than the first buzzer the answerer.
 - `CloseAcceptance` is only for `Open`; once locked, the host closes with
   `Skip` or a judgment (#768). What it leaves depends on the queue (#842):
   - Nobody has buzzed (the usual case): `Waiting` with an empty queue, so

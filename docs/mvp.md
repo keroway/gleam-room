@@ -262,6 +262,9 @@ Server messages:
   `host_assigned` arrived gets it on the next resume.
 - `phase` is `waiting`, `open`, `locked` or `finished` (#768). `round_reset`
   (the host's next question) always starts in `waiting` with no buzzes.
+- `closed: true` means the host closed the current question with `skip`
+  (#847), so it cannot be opened again. It is on that `phase_changed` and on
+  every `state` until `round_reset`, and is omitted otherwise.
 - Participants carry `role` (`host` or `player`).
 - Judging (#769): `answerer_id` is the participant being judged (`null` when
   there is none), `excluded` lists who answered the current question

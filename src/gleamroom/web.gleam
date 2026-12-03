@@ -252,6 +252,8 @@ pub fn index_html() -> String {
   // 終了時点の参加者（司会を除く）。終了後の順位はここから作り、退出で
   // 変わらないようにする（#843）。終了前は null。
   let finalPlayers = null;
+  // 司会が今の問題を閉じた（#847）。誰も押していないと押順では見分けられない。
+  let questionClosed = false;
   // 受信済みの終了結果（#821）。切断や復帰失敗の後も書き出せるように、
   // このページにだけ残す。終了していない結果は残さない。
   let finishedExport = null;
@@ -387,6 +389,7 @@ pub fn index_html() -> String {
     excluded = [];
     results = [];
     finalPlayers = null;
+    questionClosed = false;
     noticeEl.textContent = \"\";
     clearSyncRetry();
     syncRetries = 0;
@@ -561,7 +564,7 @@ pub fn index_html() -> String {
             ? `正解：${correct}（「次の問題へ」で次へ）`
             : `正解：${correct}`;
         }
-        if (buzzes.length > 0) return \"この問題は終わりました\";
+        if (questionClosed || buzzes.length > 0) return \"この問題は終わりました\";
         return selfRole === \"host\" ? \"受付前（「受付開始」で始まります）\" : \"受付前：司会が始めるのを待っています\";
       }
       case \"open\":
@@ -634,7 +637,7 @@ pub fn index_html() -> String {
     // 応答待ちの間は段階の操作を重ねて送らない。
     const ready = running && !hostCommandPending();
     // 閉じた問題の押順が残っている間は開き直せない（サーバも拒否する）。
-    openButton.disabled = !(ready && phase === \"waiting\" && buzzes.length === 0);
+    openButton.disabled = !(ready && phase === \"waiting\" && buzzes.length === 0 && !questionClosed);
     closeButton.disabled = !(ready && phase === \"open\");
     skipButton.disabled = !(ready && (phase === \"open\" || phase === \"locked\"));
     // 判定は回答者がいる間だけ、次の候補・受付し直しは誤答の後だけ（#769）。
@@ -961,7 +964,8 @@ pub fn index_html() -> String {
       !(message.answerer_id === undefined || message.answerer_id === null || typeof message.answerer_id === \"string\") ||
       !(message.excluded === undefined || (Array.isArray(message.excluded) && message.excluded.every((id) => typeof id === \"string\"))) ||
       !(message.results === undefined || (Array.isArray(message.results) && message.results.every(isResult))) ||
-      !(message.final_players === undefined || (Array.isArray(message.final_players) && message.final_players.every(isParticipant)))
+      !(message.final_players === undefined || (Array.isArray(message.final_players) && message.final_players.every(isParticipant))) ||
+      !(message.closed === undefined || typeof message.closed === \"boolean\")
     ) {
       log(`state message missing expected fields: ${JSON.stringify(message)}`);
       return;
@@ -1021,6 +1025,7 @@ pub fn index_html() -> String {
     excluded = message.excluded ?? [];
     results = message.results ?? [];
     finalPlayers = message.final_players ?? null;
+    questionClosed = message.closed === true;
     setConnected(true);
     renderParticipants();
     renderBuzzes();
@@ -1102,6 +1107,7 @@ pub fn index_html() -> String {
         phase = \"waiting\";
         answererId = null;
         excluded = [];
+        questionClosed = false;
         clearRoundFullNotice();
         holdNextQuestion();
         renderBuzzes();
@@ -1114,6 +1120,7 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         phase = message.phase;
+        if (message.closed === true) questionClosed = true;
         if (phase === \"open\") clearNotAcceptingNotice();
         if (phase === \"waiting\") answererId = null;
         // サーバの final_players と同じ規則で、終了の時点で確定する（#843）。

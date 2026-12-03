@@ -157,6 +157,8 @@ pub type ServerMessage {
     results: List(JudgedAnswer),
     /// 終了時点の参加者（司会を除く、#843）。終了後の state にだけ付く。
     final_players: Option(List(Participant)),
+    /// 司会が今の問題を閉じた（#847）。true のときだけ `closed` を付ける。
+    closed: Bool,
     resume_token: Option(String),
     /// 部屋を作った本人への応答にだけ付く（#767）。発行された部屋コードと
     /// 司会 token。token はこの応答以外に出さない。
@@ -188,6 +190,9 @@ pub type ServerMessage {
   RoundReset(instance_id: String, revision: Int, round_id: Int)
   /// The acceptance phase changed (#768).
   PhaseChanged(instance_id: String, revision: Int, round_id: Int, phase: Phase)
+  /// `skip` closed the question (#847). Sent as `phase_changed` to `waiting`
+  /// with `closed: true`.
+  QuestionClosed(instance_id: String, revision: Int, round_id: Int)
   /// The answerer was judged (#769). `phase` is the phase after it.
   Judged(
     instance_id: String,
@@ -524,6 +529,7 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
       excluded,
       results,
       final_players,
+      closed,
       resume_token,
       created_room_id,
       host_token,
@@ -554,6 +560,10 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
               #("final_players", json.array(players, participant_to_json)),
             ]
             None -> []
+          },
+          case closed {
+            True -> [#("closed", json.bool(True))]
+            False -> []
           },
         ])
       ])
@@ -610,6 +620,15 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("revision", json.int(revision)),
         #("round_id", json.int(round_id)),
         #("phase", json.string(phase_to_string(phase))),
+      ])
+    QuestionClosed(instance_id, revision, round_id) ->
+      json.object([
+        #("type", json.string("phase_changed")),
+        #("room_instance_id", json.string(instance_id)),
+        #("revision", json.int(revision)),
+        #("round_id", json.int(round_id)),
+        #("phase", json.string(phase_to_string(Waiting))),
+        #("closed", json.bool(True)),
       ])
     Judged(
       instance_id,

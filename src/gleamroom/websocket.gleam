@@ -1077,6 +1077,7 @@ fn snapshot_message(
         Some(list.map(snapshot.final_players, to_wire_participant))
       _ -> None
     },
+    closed: snapshot.closed,
     resume_token:,
     created_room_id:,
     host_token:,
@@ -1662,6 +1663,8 @@ pub fn room_event_to_server_message(
         round_id,
         to_wire_phase(phase),
       ))
+    room.QuestionClosed(round_id, revision) ->
+      Some(protocol.QuestionClosed(instance_id, revision, round_id))
     room.HostTransferred(from, to, revision) ->
       Some(protocol.HostTransferred(
         instance_id,
