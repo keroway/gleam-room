@@ -294,8 +294,12 @@ pub fn index_html() -> String {
 
   const PROTOCOL_VERSION = 2;
   const PHASES = [\"waiting\", \"open\", \"locked\", \"finished\"];
+  // サーバは空のパス要素を無視してルーティングするので、招待と会場表示の
+  // 判定も同じ分解結果を使う（末尾や途中の連続する / を含む。#855）。
+  const pathSegments = (location.pathname ?? \"\").split(\"/\").filter((s) => s !== \"\");
   // /r/部屋コード/display で開いた会場表示（#768）。
-  const displayMode = /^[/]r[/][^/]+[/]display[/]?$/.test(location.pathname ?? \"\");
+  const displayMode =
+    pathSegments.length === 3 && pathSegments[0] === \"r\" && pathSegments[2] === \"display\";
   const WS_PATH = \"/ws\";
   // このタブで参加した部屋と resume token（#766）。タブ単位の sessionStorage に
   // 置くので、再読み込みでは同じ参加者に戻り、新しいタブは別の人として参加する。
@@ -491,12 +495,11 @@ pub fn index_html() -> String {
   }
 
   function invitedRoomFromPath() {
-    // サーバは空のパス要素を無視するので、末尾の / も同じ招待として扱う。
-    const match = /^[/]r[/]([^/]+)(?:[/]display)?[/]?$/.exec(location.pathname ?? \"\");
-    if (!match) return null;
+    const isInvite = pathSegments.length === 2 && pathSegments[0] === \"r\";
+    if (!isInvite && !displayMode) return null;
     let roomId;
     try {
-      roomId = decodeURIComponent(match[1]).trim().toUpperCase();
+      roomId = decodeURIComponent(pathSegments[1]).trim().toUpperCase();
     } catch (_) {
       return null;
     }
