@@ -755,6 +755,40 @@ test("終了していない結果は、切断後に書き出せる扱いにし�
   }
 });
 
+test("同名の2人は判定履歴・順位・保存結果でも印で区別し、退出後も訂正先が分かる（#854）", () => {
+  const client = startClient();
+  try {
+    const host = participant("host", "Host", { role: "host" });
+    const socket = joinAs(
+      client,
+      asHost({
+        phase: "waiting",
+        participants: [host, participant("abcd0001", "Alex"), participant("efgh0002", "Alex")],
+        results: [result(1, "abcd0001", "Alex", "incorrect"), result(1, "efgh0002", "Alex", "incorrect")],
+      }),
+    );
+    const assertLabelled = () => {
+      assert.deepEqual(
+        client.node("history").children.map((li) => li.textContent),
+        ["第1問 Alex #abcd 誤答", "第1問 Alex #efgh 誤答"],
+      );
+      assert.deepEqual(client.childTextContents("ranking"), ["1位 Alex #abcd 0点", "1位 Alex #efgh 0点"]);
+      assert.match(csvFrom(client), /"Alex #abcd"[^]*"Alex #efgh"/);
+      assert.match(client.node("results-text").value, /第1問 Alex #abcd 誤答\n第1問 Alex #efgh 誤答/);
+    };
+    assertLabelled();
+
+    send(socket, participantLeft(2, "abcd0001"));
+    assertLabelled();
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex #efgh"]);
+
+    client.clickWithin("history", client.node("history").children[1].children[0]);
+    assert.equal(lastSent(socket, "correct_result").participant_id, "efgh0002");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {

@@ -680,12 +680,16 @@ pub fn index_html() -> String {
       }
     }
     const sorted = [...rows.values()].sort(
-      (a, b) => b.score - a.score || a.name.localeCompare(b.name, \"ja\"),
+      // 同名は ID 順にして、退出で行が入れ替わらないようにする（#854）。
+      (a, b) =>
+        b.score - a.score ||
+        a.name.localeCompare(b.name, \"ja\") ||
+        a.participant_id.localeCompare(b.participant_id),
     );
     let rank = 0;
     return sorted.map((entry, index) => {
       if (index === 0 || entry.score !== sorted[index - 1].score) rank = index + 1;
-      return { ...entry, rank };
+      return { ...entry, name: labelFor(entry.participant_id, entry.name), rank };
     });
   }
 
@@ -714,7 +718,8 @@ pub fn index_html() -> String {
     if (results.length > 0) {
       lines.push(\"\", \"問題ごとの結果\");
       for (const r of results) {
-        lines.push(`第${r.round_id}問 ${r.display_name} ${r.judgment === \"correct\" ? \"正解\" : \"誤答\"}`);
+        const name = labelFor(r.participant_id, r.display_name);
+        lines.push(`第${r.round_id}問 ${name} ${r.judgment === \"correct\" ? \"正解\" : \"誤答\"}`);
       }
     }
     return lines.join(\"\\n\");
@@ -759,7 +764,7 @@ pub fn index_html() -> String {
       results.map((r) => [
         r.round_id,
         r.participant_id,
-        r.display_name,
+        labelFor(r.participant_id, r.display_name),
         r.judgment,
         correctionHolds.has(`${r.round_id}:${r.participant_id}`),
       ]),
@@ -770,7 +775,7 @@ pub fn index_html() -> String {
       ...results.map((r) => {
         const li = document.createElement(\"li\");
         const verdict = r.judgment === \"correct\" ? \"正解\" : \"誤答\";
-        li.textContent = `第${r.round_id}問 ${r.display_name} ${verdict}`;
+        li.textContent = `第${r.round_id}問 ${labelFor(r.participant_id, r.display_name)} ${verdict}`;
         if (canCorrect) {
           // 判定の訂正（#769）。サーバは同じ判定への訂正を拒否するので、
           // 押し直しても得点は二重に変わらない。
@@ -861,17 +866,23 @@ pub fn index_html() -> String {
     renderRoleView();
   }
 
-  // 同じ表示名が複数いるときだけ、ID の先頭を添えて見分ける（#850）。移譲先と
-  // 参加者一覧で対応させる。順番ではなく ID から作るので、入退室で指す人が変わらない。
-  function participantLabel(participant) {
-    const others = [...participants.values()].filter(
-      (p) => p.display_name === participant.display_name && p.participant_id !== participant.participant_id,
-    );
-    if (others.length === 0) return participant.display_name;
-    const id = participant.participant_id;
+  // 同じ表示名が複数いるときだけ、ID の先頭を添えて見分ける（#850）。移譲先・
+  // 参加者一覧・判定履歴・順位・保存結果で対応させる。退出者の判定も区別できるように、
+  // 判定が残る人も数える（#854）。順番ではなく ID から作る。
+  function labelFor(id, name) {
+    const known = new Map();
+    for (const p of [...results, ...(finalPlayers ?? []), ...participants.values()]) {
+      known.set(p.participant_id, p.display_name);
+    }
+    const others = [...known].filter(([otherId, otherName]) => otherName === name && otherId !== id);
+    if (others.length === 0) return name;
     let length = 4;
-    while (length < id.length && others.some((p) => p.participant_id.startsWith(id.slice(0, length)))) length += 1;
-    return `${participant.display_name} #${id.slice(0, length)}`;
+    while (length < id.length && others.some(([otherId]) => otherId.startsWith(id.slice(0, length)))) length += 1;
+    return `${name} #${id.slice(0, length)}`;
+  }
+
+  function participantLabel(participant) {
+    return labelFor(participant.participant_id, participant.display_name);
   }
 
   function renderParticipants() {
