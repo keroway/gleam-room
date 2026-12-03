@@ -252,6 +252,38 @@ test("司会を渡せる相手は接続中の参加者だけで、選んだ相�
   }
 });
 
+test("同じ表示名の参加者は一覧と移譲先で対応する印が付き、選んだ方の id を送る（#850）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ participants: [participant("host", "Host", { role: "host" }), participant("p1", "Alex")] }),
+    );
+    assert.deepEqual(client.childTextContents("transfer-target"), ["Alex"]);
+    send(socket, participantJoined(2, participant("p2", "Alex")));
+    assert.deepEqual(client.childTextContents("transfer-target"), ["Alex #p1", "Alex #p2"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex #p1", "Alex #p2"]);
+    client.node("transfer-target").value = "p2";
+    client.click("transfer-host");
+    assert.equal(lastSent(socket, "transfer_host").participant_id, "p2");
+    send(socket, { type: "participant_left", room_instance_id: INSTANCE, revision: 3, participant_id: "p1" });
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex"]);
+    assert.deepEqual(client.childTextContents("transfer-target"), ["Alex"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("ID の先頭が同じ同名の参加者は、区別できる長さまで印を伸ばす（#850）", () => {
+  const client = startClient();
+  try {
+    joinAs(client, asHost({ participants: [participant("abcd1x", "Alex"), participant("abcd2y", "Alex")] }));
+    assert.deepEqual(client.childTextContents("participants"), ["Alex #abcd1", "Alex #abcd2"]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("選んだ移譲先が切断したら未選択になり、別の相手へ送らず選び直すまで押せない", () => {
   const client = startClient();
   try {

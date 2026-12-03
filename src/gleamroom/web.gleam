@@ -809,7 +809,7 @@ pub fn index_html() -> String {
     const options = targets.map((p) => {
       const option = document.createElement(\"option\");
       option.value = p.participant_id;
-      option.textContent = p.display_name;
+      option.textContent = participantLabel(p);
       return option;
     });
     if (transferCleared && targets.length > 0) {
@@ -861,6 +861,19 @@ pub fn index_html() -> String {
     renderRoleView();
   }
 
+  // 同じ表示名が複数いるときだけ、ID の先頭を添えて見分ける（#850）。移譲先と
+  // 参加者一覧で対応させる。順番ではなく ID から作るので、入退室で指す人が変わらない。
+  function participantLabel(participant) {
+    const others = [...participants.values()].filter(
+      (p) => p.display_name === participant.display_name && p.participant_id !== participant.participant_id,
+    );
+    if (others.length === 0) return participant.display_name;
+    const id = participant.participant_id;
+    let length = 4;
+    while (length < id.length && others.some((p) => p.participant_id.startsWith(id.slice(0, length)))) length += 1;
+    return `${participant.display_name} #${id.slice(0, length)}`;
+  }
+
   function renderParticipants() {
     participantsEl.replaceChildren(
       ...[...participants.values()].map((p) => {
@@ -868,7 +881,7 @@ pub fn index_html() -> String {
         // 切断中（猶予内）の参加者は、戻ってくるまで印を付けて残す（#766）。
         const role = p.role === \"host\" ? \"（司会）\" : \"\";
         const away = p.connected === false ? \"（切断中）\" : \"\";
-        li.textContent = `${p.display_name}${role}${away}`;
+        li.textContent = `${participantLabel(p)}${role}${away}`;
         return li;
       }),
     );
