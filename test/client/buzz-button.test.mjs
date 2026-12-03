@@ -136,6 +136,53 @@ test("state で次の問題に追いついた場合も上限の案内を消す�
   }
 });
 
+function rejectedByNotAccepting(client) {
+  const socket = joinAs(client);
+  client.click("buzz");
+  const { request_id } = lastSent(socket, "buzz");
+  send(socket, phaseChanged(2, "waiting", 1));
+  send(socket, reply(request_id, error("not_accepting")));
+  assert.match(client.textOf("notice"), /まだ受付が始まっていません/);
+  return socket;
+}
+
+test("同じ問題の受付が再開したら受付前の案内を消す（#846）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByNotAccepting(client);
+    send(socket, phaseChanged(3, "open", 1));
+    assert.equal(client.textOf("notice"), "");
+    assert.equal(client.isDisabled("buzz"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("次の問題の受付が始まるまでは受付前の案内を残し、始まったら消す（#846）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByNotAccepting(client);
+    send(socket, roundReset(3, 2));
+    assert.match(client.textOf("notice"), /まだ受付が始まっていません/);
+    send(socket, phaseChanged(4, "open", 2));
+    assert.equal(client.textOf("notice"), "");
+    assert.equal(client.isDisabled("buzz"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("state で受付再開に追いついた場合も受付前の案内を消す（#846）", () => {
+  const client = startClient();
+  try {
+    const socket = rejectedByNotAccepting(client);
+    send(socket, buzzerState({ revision: 5 }));
+    assert.equal(client.textOf("notice"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("他参加者の受理通知の後に自分の BUZZ が拒否されたらボタンが有効に戻る（#710 の場面）", () => {
   const client = startClient();
   try {
