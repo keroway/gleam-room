@@ -249,6 +249,9 @@ pub fn index_html() -> String {
   let noAnswererReason = null;
   let excluded = [];
   let results = [];
+  // 終了時点の参加者（司会を除く）。終了後の順位はここから作り、退出で
+  // 変わらないようにする（#843）。終了前は null。
+  let finalPlayers = null;
   // 受信済みの終了結果（#821）。切断や復帰失敗の後も書き出せるように、
   // このページにだけ残す。終了していない結果は残さない。
   let finishedExport = null;
@@ -383,6 +386,7 @@ pub fn index_html() -> String {
     answererId = null;
     excluded = [];
     results = [];
+    finalPlayers = null;
     noticeEl.textContent = \"\";
     clearSyncRetry();
     syncRetries = 0;
@@ -643,7 +647,11 @@ pub fn index_html() -> String {
     updateBuzzButton();
   }
 
-  // 順位（#769）。参加中の参加者と、判定が残っている人（退出した人も含む）を
+  function currentPlayers() {
+    return [...participants.values()].filter((p) => p.role !== \"host\");
+  }
+
+  // 順位（#769）。参加中（終了後は終了時点）の参加者と、判定が残っている人（退出した人も含む）を
   // 並べる。得点は正解の数。同点は同じ順位にし、名前の順に並べる。
   function ranking() {
     const rows = new Map();
@@ -651,8 +659,8 @@ pub fn index_html() -> String {
       if (!rows.has(id)) rows.set(id, { participant_id: id, name, score: 0, correct: 0, incorrect: 0 });
       return rows.get(id);
     };
-    for (const p of participants.values()) {
-      if (p.role !== \"host\") row(p.participant_id, p.display_name);
+    for (const p of finalPlayers ?? currentPlayers()) {
+      row(p.participant_id, p.display_name);
     }
     for (const r of results) {
       const entry = row(r.participant_id, participants.get(r.participant_id)?.display_name ?? r.display_name);
@@ -947,7 +955,8 @@ pub fn index_html() -> String {
       (message.self_role !== \"display\" && typeof message.self_id !== \"string\") ||
       !(message.answerer_id === undefined || message.answerer_id === null || typeof message.answerer_id === \"string\") ||
       !(message.excluded === undefined || (Array.isArray(message.excluded) && message.excluded.every((id) => typeof id === \"string\"))) ||
-      !(message.results === undefined || (Array.isArray(message.results) && message.results.every(isResult)))
+      !(message.results === undefined || (Array.isArray(message.results) && message.results.every(isResult))) ||
+      !(message.final_players === undefined || (Array.isArray(message.final_players) && message.final_players.every(isParticipant)))
     ) {
       log(`state message missing expected fields: ${JSON.stringify(message)}`);
       return;
@@ -1004,6 +1013,7 @@ pub fn index_html() -> String {
     noAnswererReason = null;
     excluded = message.excluded ?? [];
     results = message.results ?? [];
+    finalPlayers = message.final_players ?? null;
     setConnected(true);
     renderParticipants();
     renderBuzzes();
@@ -1098,6 +1108,8 @@ pub fn index_html() -> String {
         if (admit(message) !== \"apply\") return false;
         phase = message.phase;
         if (phase === \"waiting\") answererId = null;
+        // サーバの final_players と同じ規則で、終了の時点で確定する（#843）。
+        if (phase === \"finished\") finalPlayers = currentPlayers();
         log(`phase: ${phase}`);
         break;
       case \"judged\":

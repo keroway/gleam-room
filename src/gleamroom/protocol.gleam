@@ -155,6 +155,8 @@ pub type ServerMessage {
     excluded: List(ParticipantId),
     /// 会の全判定、古い順（#769）。得点と順位はここから数える。
     results: List(JudgedAnswer),
+    /// 終了時点の参加者（司会を除く、#843）。終了後の state にだけ付く。
+    final_players: Option(List(Participant)),
     resume_token: Option(String),
     /// 部屋を作った本人への応答にだけ付く（#767）。発行された部屋コードと
     /// 司会 token。token はこの応答以外に出さない。
@@ -521,6 +523,7 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
       answerer_id,
       excluded,
       results,
+      final_players,
       resume_token,
       created_room_id,
       host_token,
@@ -546,6 +549,12 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
           optional_string_field("resume_token", resume_token),
           optional_string_field("room_id", created_room_id),
           optional_string_field("host_token", host_token),
+          case final_players {
+            Some(players) -> [
+              #("final_players", json.array(players, participant_to_json)),
+            ]
+            None -> []
+          },
         ])
       ])
     ParticipantJoined(instance_id, revision, participant) ->

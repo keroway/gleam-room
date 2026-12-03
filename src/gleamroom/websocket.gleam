@@ -1072,6 +1072,11 @@ fn snapshot_message(
     answerer_id: option.map(snapshot.answerer, to_wire_participant_id),
     excluded: list.map(snapshot.excluded, to_wire_participant_id),
     results: list.map(snapshot.results, to_wire_judged_answer),
+    final_players: case snapshot.phase {
+      room.Finished ->
+        Some(list.map(snapshot.final_players, to_wire_participant))
+      _ -> None
+    },
     resume_token:,
     created_room_id:,
     host_token:,

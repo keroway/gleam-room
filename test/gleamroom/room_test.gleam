@@ -1465,6 +1465,18 @@ pub fn after_ending_the_session_everything_is_read_only_test() {
   assert join == room.JoinRejected(newcomer, room.JoinSessionFinished)
 }
 
+/// 終了時点の参加者は、その後に退出しても結果の対象に残る（#843）。
+pub fn ending_the_session_freezes_the_final_players_test() {
+  let #(state, host, alice) = hosted_room()
+  assert room.full_snapshot(state, "i").final_players == []
+  let #(state, _) = room.apply_command(state, room.EndSession(host))
+  let #(state, _) = room.apply_command(state, room.Leave(alice))
+
+  let snapshot = room.full_snapshot(state, "i")
+  assert list.map(snapshot.final_players, fn(p) { p.id }) == [alice]
+  assert list.map(snapshot.participants, fn(p) { p.id }) == [host]
+}
+
 pub fn questions_are_limited_per_session_test() {
   let #(state, host, _alice) = hosted_room()
   let state = room.RoomState(..state, round_id: room.max_rounds)
