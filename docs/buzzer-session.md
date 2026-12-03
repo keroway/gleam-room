@@ -208,11 +208,12 @@ Rules:
   players plus everyone with a judgment, ordered by score, ties sharing a
   rank (1, 2, 2, 4) and listed by name. The host is not ranked unless they
   have judgments from before a transfer.
-- `EndSession` freezes who is ranked (#843): the players present at that
-  moment (including disconnected ones still within grace) plus everyone with
-  a judgment. A later leave or grace expiry does not change the ranking or the
-  export. `state` carries them as `final_players` once the phase is
-  `finished`, so a resumed screen shows the same rows.
+- `EndSession` freezes who is ranked (#843). A later leave or grace expiry
+  does not change the ranking or the export. `state` carries `final_players`
+  once the phase is `finished`: only the players present at that moment
+  (including disconnected ones still within grace). The ranked set is the
+  union of `final_players` and everyone in `results`, so someone who was
+  judged and left before the end is ranked from `results` alone.
 - Export is client-side only. Host and players can download a CSV
   (`順位,名前,得点,正解,誤答`, UTF-8 with BOM, CRLF, every cell quoted with
   `"` doubled, and a leading `'` on a value starting with `=`, `+`, `-`,
