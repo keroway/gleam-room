@@ -121,6 +121,29 @@ test("司会には操作パネルが出て BUZZ は出ない。段階に合う�
   }
 });
 
+test("誰も押していない問題を閉じると、通知でも再同期でも受付し直せない（#847）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost({ phase: "open" }));
+    client.click("skip");
+    const skip = lastSent(socket, "skip");
+    send(socket, reply(skip.request_id, { ...phaseChanged(2, "waiting"), closed: true }));
+    assert.match(client.textOf("phase"), /この問題は終わりました/);
+    assert.equal(client.isDisabled("open-acceptance"), true);
+    assert.equal(client.isDisabled("next-question"), false);
+
+    send(socket, { ...asHost({ revision: 2 }), closed: true });
+    assert.match(client.textOf("phase"), /この問題は終わりました/);
+    assert.equal(client.isDisabled("open-acceptance"), true);
+
+    send(socket, roundReset(3, 2));
+    assert.match(client.textOf("phase"), /受付前/);
+    assert.equal(client.isDisabled("open-acceptance"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("「次の問題へ」を素早く2回押しても問題は1つしか進まない", () => {
   const client = startClient();
   try {

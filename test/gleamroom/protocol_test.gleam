@@ -322,6 +322,7 @@ pub fn encode_state_test() {
         protocol.JudgedAnswer(1, ParticipantId("p2"), "Bob", protocol.Incorrect),
       ],
       final_players: None,
+      closed: False,
       resume_token: None,
       created_room_id: None,
       host_token: None,
@@ -373,6 +374,12 @@ pub fn encode_phase_changed_test() {
     == "{\"type\":\"phase_changed\",\"room_instance_id\":\"i1\",\"revision\":8,\"round_id\":3,\"phase\":\"waiting\"}"
 }
 
+/// 画面側は test/client/roles.test.mjs が同じ形を読む（#847）。
+pub fn encode_question_closed_test() {
+  assert protocol.encode_server_message(protocol.QuestionClosed("i1", 8, 3))
+    == "{\"type\":\"phase_changed\",\"room_instance_id\":\"i1\",\"revision\":8,\"round_id\":3,\"phase\":\"waiting\",\"closed\":true}"
+}
+
 pub fn encode_host_transferred_and_assigned_test() {
   assert protocol.encode_server_message(protocol.HostTransferred(
       "i1",
@@ -401,10 +408,12 @@ pub fn encode_state_for_a_display_test() {
       excluded: [],
       results: [],
       final_players: None,
+      closed: True,
       resume_token: None,
       created_room_id: None,
       host_token: None,
     ))
+  assert string.contains(encoded, "\"closed\":true")
   assert string.contains(encoded, "\"self_role\":\"display\"")
   assert !string.contains(encoded, "self_id")
 }
@@ -429,6 +438,7 @@ pub fn encode_finished_state_test() {
         Participant(ParticipantId("alice"), "Alice", True, protocol.PlayerRole),
         Participant(ParticipantId("bob"), "Bob", True, protocol.PlayerRole),
       ]),
+      closed: False,
       resume_token: None,
       created_room_id: None,
       host_token: None,
@@ -496,6 +506,7 @@ pub fn encode_state_for_the_creator_test() {
       excluded: [],
       results: [],
       final_players: None,
+      closed: False,
       resume_token: Some("r"),
       created_room_id: Some("ABC234"),
       host_token: Some("h"),

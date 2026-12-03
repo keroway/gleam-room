@@ -118,6 +118,9 @@ pub type RoomState {
     /// (#843). Empty until `Finished`; a later `Leave` does not change it, so
     /// the exported ranking stays the same.
     final_players: List(Participant),
+    /// The host closed the current question with `Skip` (#847), so it cannot
+    /// be opened again even with an empty queue. Cleared by `NextQuestion`.
+    closed: Bool,
   )
 }
 
@@ -132,6 +135,7 @@ pub fn new_state() -> RoomState {
     excluded: [],
     judgments: [],
     final_players: [],
+    closed: False,
   )
 }
 
@@ -270,6 +274,9 @@ pub type RoomEvent {
   RoundReset(round_id: Int, revision: Int)
   /// The acceptance phase changed (#768) for the current `round_id`.
   PhaseChanged(phase: Phase, round_id: Int, revision: Int)
+  /// `Skip` closed the current question (#847): the phase is `Waiting` and
+  /// only `NextQuestion` moves on.
+  QuestionClosed(round_id: Int, revision: Int)
   /// The host role moved from `from` to `to` (#768).
   HostTransferred(from: ParticipantId, to: ParticipantId, revision: Int)
   /// The answerer was judged (#769). `phase` is the phase after it:
@@ -332,6 +339,8 @@ pub type Snapshot {
     results: List(JudgmentRecord),
     /// See `RoomState.final_players` (#843).
     final_players: List(Participant),
+    /// See `RoomState.closed` (#847).
+    closed: Bool,
   )
 }
 
@@ -354,7 +363,8 @@ pub fn apply_command(
           // 閉じた問題（Skip・司会の退出）の押順が残っている間は開き直さない。
           // 開くと、残った押順の後ろに新しい BUZZ が積まれ、先頭ではない人が
           // 回答者になる。次の問題（NextQuestion）で押順を消してから開く。
-          Waiting, [] -> Ok(set_phase(state, Open))
+          // 誰も押さないうちの Skip は押順が空なので `closed` で見分ける（#847）。
+          Waiting, [] if !state.closed -> Ok(set_phase(state, Open))
           _, _ -> Error(InvalidPhase)
         }
       })
@@ -368,7 +378,7 @@ pub fn apply_command(
     Skip(by, round_id) ->
       host_command(state, by, round_id, fn(phase) {
         case phase {
-          Open | Locked -> Ok(set_phase(state, Waiting))
+          Open | Locked -> Ok(close_question(state))
           _ -> Error(InvalidPhase)
         }
       })
@@ -387,6 +397,7 @@ pub fn apply_command(
                 phase: Waiting,
                 answerer: option.None,
                 excluded: [],
+                closed: False,
                 revision:,
               ),
               RoundReset(next_round, revision),
@@ -462,6 +473,20 @@ fn set_phase(state: RoomState, phase: Phase) -> #(RoomState, RoomEvent) {
   #(
     RoomState(..state, phase:, answerer:, revision:),
     PhaseChanged(phase, state.round_id, revision),
+  )
+}
+
+fn close_question(state: RoomState) -> #(RoomState, RoomEvent) {
+  let revision = next_revision(state)
+  #(
+    RoomState(
+      ..state,
+      phase: Waiting,
+      answerer: option.None,
+      closed: True,
+      revision:,
+    ),
+    QuestionClosed(state.round_id, revision),
   )
 }
 
@@ -881,6 +906,7 @@ pub fn full_snapshot(state: RoomState, instance_id: String) -> Snapshot {
     excluded: state.excluded,
     results: list.reverse(state.judgments),
     final_players: state.final_players,
+    closed: state.closed,
   )
 }
 
@@ -1821,6 +1847,7 @@ fn broadcast(
     BuzzAccepted(..)
     | RoundReset(..)
     | PhaseChanged(..)
+    | QuestionClosed(..)
     | HostTransferred(..)
     | Judged(..)
     | AnswererChanged(..)

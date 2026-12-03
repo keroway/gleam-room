@@ -1375,7 +1375,7 @@ pub fn the_host_opens_and_the_first_buzz_locks_test() {
   assert state.phase == room.Locked
 
   let #(state, skipped) = room.apply_command(state, room.Skip(host, 1))
-  assert skipped == room.PhaseChanged(room.Waiting, 1, 7)
+  assert skipped == room.QuestionClosed(1, 7)
   // 閉じた問題の結果は次の問題まで残る。
   assert list.length(room.buzz_snapshot(state)) == 2
   // 押順が残ったまま開き直すと、先頭ではない人が回答者になる。開き直す
@@ -1406,6 +1406,24 @@ pub fn closing_before_anyone_buzzes_allows_opening_again_test() {
   let #(state, _) = room.apply_command(state, room.CloseAcceptance(host, 1))
   let #(_, opened) = room.apply_command(state, room.OpenAcceptance(host, 1))
   assert opened == room.PhaseChanged(room.Open, 1, 5)
+}
+
+/// 誰も押していないうちに問題を閉じると、受付の一時停止とは違い、次の問題
+/// へ進むまで開き直せない。再同期の state にも閉じたことが残る（#847）。
+pub fn skipping_before_anyone_buzzes_closes_the_question_test() {
+  let #(state, host, _alice) = hosted_room()
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  let #(state, skipped) = room.apply_command(state, room.Skip(host, 1))
+  assert skipped == room.QuestionClosed(1, 4)
+  assert room.full_snapshot(state, "i1").closed
+  let #(same, again) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  assert again == room.CommandRejected(room.InvalidPhase)
+  assert same == state
+
+  let #(state, _) = room.apply_command(state, room.NextQuestion(host, 1))
+  assert !room.full_snapshot(state, "i1").closed
+  let #(_, opened) = room.apply_command(state, room.OpenAcceptance(host, 2))
+  assert opened == room.PhaseChanged(room.Open, 2, 6)
 }
 
 /// 次の候補が尽きて受付に戻った後に受付を止めると、Skip と同じく問題が
