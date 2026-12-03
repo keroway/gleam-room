@@ -141,6 +141,46 @@ test("次の候補への応答が reopened なら、押した順を消して受�
   }
 });
 
+test("次の候補が尽きた受付中は、受付を止めると問題が終わると司会に案内する（#842）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    // 誰も押していない通常の受付には案内を出さない。
+    assert.doesNotMatch(client.textOf("phase"), /この問題は終わります/);
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, answererChanged(4, null, "open"));
+    assert.match(client.textOf("phase"), /「受付を止める」とこの問題は終わります/);
+    assert.equal(client.isDisabled("close-acceptance"), false);
+
+    send(socket, phaseChanged(5, "waiting"));
+    assert.match(client.textOf("phase"), /この問題は終わりました/);
+    assert.equal(client.isDisabled("open-acceptance"), true);
+    assert.equal(client.isDisabled("next-question"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("次の候補が尽きた受付中へ再同期しても、案内は司会にだけ出す（#842）", () => {
+  const state = {
+    buzzes: [{ participant_id: "alice", display_name: "Alice", position: 1 }],
+    excluded: ["alice"],
+  };
+  for (const [initial, expected] of [
+    [asHost(state), true],
+    [asPlayer("bob", state), false],
+  ]) {
+    const client = startClient();
+    try {
+      joinAs(client, initial);
+      assert.equal(/この問題は終わります/.test(client.textOf("phase")), expected);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("回答者が退出したら、判定は押せず次の候補か受付し直しを選べる（#820）", () => {
   const client = startClient();
   try {
