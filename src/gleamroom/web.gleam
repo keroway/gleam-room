@@ -572,9 +572,10 @@ pub fn index_html() -> String {
               ? \"回答者が司会になりました。「次の候補へ」か「受付し直す」を選んでください\"
               : \"回答者が司会になりました。次の回答者を待っています\";
           }
-          // 誤答がなく、押順に今の司会もいなければ、回答者なしの理由は退出だけ。
-          const hostInQueue = buzzes.some((b) => participants.get(b.participant_id)?.role === \"host\");
-          if (noAnswererReason === \"left\" || (excluded.length === 0 && !hostInQueue)) {
+          // state からは、誤答がなく押順の全員が部屋にいない場合だけ退出と言える。
+          // 在室者が残っていれば、司会の移譲を重ねた後かもしれない（#839）。
+          const queuedPresent = buzzes.some((b) => participants.has(b.participant_id));
+          if (noAnswererReason === \"left\" || (excluded.length === 0 && !queuedPresent)) {
             return selfRole === \"host\"
               ? \"回答者が退出しました。「次の候補へ」か「受付し直す」を選んでください\"
               : \"回答者が退出しました。次の回答者を待っています\";

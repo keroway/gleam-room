@@ -222,6 +222,48 @@ test("司会移譲後に再同期した画面は、回答者の退出と案内�
   }
 });
 
+test("司会を続けて移譲した後に再同期した画面は、在室中の元回答者を退出と案内しない（#839）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 3, from: "host", to: "alice" });
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 4, from: "alice", to: "bob" });
+    send(
+      socket,
+      buzzerState({
+        selfId: "host",
+        selfRole: "player",
+        phase: "locked",
+        revision: 4,
+        participants: [
+          participant("host", "Host"),
+          participant("alice", "Alice"),
+          participant("bob", "Bob", { role: "host" }),
+        ],
+        buzzes: [{ participant_id: "alice", display_name: "Alice", position: 1 }],
+      }),
+    );
+    assert.match(client.textOf("phase"), /回答者がいません/);
+    assert.doesNotMatch(client.textOf("phase"), /退出/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("押順の全員が退出した状態への再同期は、回答者の退出を案内する（#839）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({ phase: "locked", buzzes: [{ participant_id: "carol", display_name: "Carol", position: 1 }] }),
+    );
+    assert.match(client.textOf("phase"), /回答者が退出しました/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("受付し直すと押した順が消えて受付中に戻る", () => {
   const client = startClient();
   try {
