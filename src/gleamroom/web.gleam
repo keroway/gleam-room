@@ -740,6 +740,32 @@ pub fn index_html() -> String {
       }),
     );
     const canCorrect = selfRole === \"host\" && phase !== \"finished\";
+    renderHistory(canCorrect);
+    exportCsvLink.href = \"data:text/csv;charset=utf-8,\" + encodeURIComponent(resultsCsv());
+    resultsTextEl.value = resultsText();
+    finishedExport =
+      phase === \"finished\" && !displayMode
+        ? { roomId: lastJoin?.roomId ?? \"\", text: resultsTextEl.value }
+        : null;
+  }
+
+  // 表示が変わらない通知（入室など）では行を作り直さない。作り直すと、
+  // キーボードで選んでいる訂正ボタンが DOM から外れる（#851）。
+  let renderedHistoryKey = null;
+
+  function renderHistory(canCorrect) {
+    const key = JSON.stringify([
+      canCorrect,
+      results.map((r) => [
+        r.round_id,
+        r.participant_id,
+        r.display_name,
+        r.judgment,
+        correctionHolds.has(`${r.round_id}:${r.participant_id}`),
+      ]),
+    ]);
+    if (key === renderedHistoryKey) return;
+    renderedHistoryKey = key;
     historyEl.replaceChildren(
       ...results.map((r) => {
         const li = document.createElement(\"li\");
@@ -761,12 +787,6 @@ pub fn index_html() -> String {
         return li;
       }),
     );
-    exportCsvLink.href = \"data:text/csv;charset=utf-8,\" + encodeURIComponent(resultsCsv());
-    resultsTextEl.value = resultsText();
-    finishedExport =
-      phase === \"finished\" && !displayMode
-        ? { roomId: lastJoin?.roomId ?? \"\", text: resultsTextEl.value }
-        : null;
   }
 
   // 切断中は participants と results が空になるので、残した終了結果を使う（#821）。
