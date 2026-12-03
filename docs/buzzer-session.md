@@ -152,8 +152,14 @@ Rules:
   `OpenAcceptance` is rejected `invalid_phase`: reopening would queue new
   buzzes behind the old ones and make someone other than the first buzzer
   the answerer. The host moves on with `NextQuestion`.
-- `CloseAcceptance` is only for `Open` (nobody buzzed yet); once locked, the
-  host closes with `Skip` or a judgment (#768).
+- `CloseAcceptance` is only for `Open`; once locked, the host closes with
+  `Skip` or a judgment (#768). What it leaves depends on the queue (#842):
+  - Nobody has buzzed (the usual case): `Waiting` with an empty queue, so
+    `OpenAcceptance` can start the same question again.
+  - `NextCandidate` found nobody left and returned to `Open` with the old
+    queue: the question is closed, as by `Skip`. `OpenAcceptance` is rejected
+    `invalid_phase` and the host moves on with `NextQuestion`. The host screen
+    says so while this state lasts.
 - `NextQuestion`: increments `RoundId`, clears queue and exclusions,
   `Waiting`.
 - `CorrectResult` may change a judgment of any recorded question while the

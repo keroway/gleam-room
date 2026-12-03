@@ -1399,6 +1399,37 @@ pub fn the_host_can_close_acceptance_before_anyone_buzzes_test() {
   assert late == room.BuzzRejected(alice, room.NotAccepting)
 }
 
+/// 誰も押していない受付を止めたときは、同じ問題でもう一度受付を始められる。
+pub fn closing_before_anyone_buzzes_allows_opening_again_test() {
+  let #(state, host, _alice) = hosted_room()
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  let #(state, _) = room.apply_command(state, room.CloseAcceptance(host, 1))
+  let #(_, opened) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  assert opened == room.PhaseChanged(room.Open, 1, 5)
+}
+
+/// 次の候補が尽きて受付に戻った後に受付を止めると、Skip と同じく問題が
+/// 閉じる。押順は残り、次の問題へ進むまで開き直せない（#842）。
+pub fn closing_after_the_candidates_run_out_closes_the_question_test() {
+  let #(state, host, alice) = hosted_room()
+  let #(state, _) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let #(state, _) = room.apply_command(state, room.NextCandidate(host, 1))
+  assert state.phase == room.Open
+
+  let #(state, closed) =
+    room.apply_command(state, room.CloseAcceptance(host, 1))
+  let assert room.PhaseChanged(room.Waiting, 1, _) = closed
+  assert list.length(room.buzz_snapshot(state)) == 1
+  let #(same, again) = room.apply_command(state, room.OpenAcceptance(host, 1))
+  assert again == room.CommandRejected(room.InvalidPhase)
+  assert same == state
+  let #(_, next) = room.apply_command(state, room.NextQuestion(host, 1))
+  let assert room.RoundReset(2, _) = next
+}
+
 /// 二重クリックや再送で段階が二重に進まない。2回目は拒否され revision も
 /// 進まない。
 pub fn repeated_host_commands_do_not_transition_twice_test() {

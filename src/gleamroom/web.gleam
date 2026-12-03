@@ -568,6 +568,11 @@ pub fn index_html() -> String {
         if (selfRole === \"player\" && excluded.includes(selfId)) {
           return \"受付中（あなたはこの問題ではもう押せません）\";
         }
+        // 受付中に押順が残るのは、次の候補が尽きて受付に戻ったときだけ。ここで
+        // 受付を止めると、この問題は開き直せない（#842）。
+        if (selfRole === \"host\" && buzzes.length > 0) {
+          return \"受付中（次の候補はいません。「受付を止める」とこの問題は終わります）\";
+        }
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
