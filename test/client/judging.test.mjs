@@ -12,6 +12,7 @@ import {
   judged,
   lastSent,
   participant,
+  participantJoined,
   participantLeft,
   phaseChanged,
   reopened,
@@ -395,6 +396,26 @@ test("司会は結果の一覧から判定を訂正でき、訂正の通知で�
     send(socket, resultCorrected(2, 1, "alice", "correct"));
     assert.deepEqual(client.childTextContents("ranking")[0], "1位 Alice 1点");
     assert.equal(client.node("history").children[0].textContent, "第1問 Alice 正解");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("参加通知では訂正ボタンを作り直さず、訂正の通知では更新する（#851）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(
+      client,
+      asHost({ phase: "waiting", results: [result(1, "alice", "Alice", "correct")] }),
+    );
+    const button = client.node("history").children[0].children[0];
+    send(socket, participantJoined(2, participant("chris", "Chris")));
+    assert.match(client.node("ranking").children.map((c) => c.textContent).join(), /Chris/);
+    assert.strictEqual(client.node("history").children[0].children[0], button);
+
+    send(socket, resultCorrected(3, 1, "alice", "incorrect"));
+    assert.equal(client.node("history").children[0].textContent, "第1問 Alice 誤答");
+    assert.equal(client.node("history").children[0].children[0].textContent, "正解に訂正");
   } finally {
     client.dispose();
   }
