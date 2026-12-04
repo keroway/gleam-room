@@ -87,3 +87,49 @@ test("進行中は、未判定の参加者が退出すると順位から消え�
     client.dispose();
   }
 });
+
+// 司会は final_players に含まれないので、同名の司会の在室で終了結果の名前を変えない（#858）。
+const SAME_NAME = [
+  participant("h001", "A", { role: "host" }),
+  participant("p001", "A"),
+];
+
+test("同名の司会が退出しても再同期しても、終了結果の名前は変わらない（#858）", () => {
+  const client = startClient();
+  try {
+    const finished = {
+      selfId: "p001",
+      selfRole: "player",
+      results: [result(1, "p001", "A", "correct")],
+    };
+    const socket = joinAs(client, buzzerState({ ...finished, phase: "waiting", participants: SAME_NAME }));
+    send(socket, phaseChanged(2, "finished"));
+    const before = outputs(client);
+    assert.deepEqual(before.ranking, ["1位 A 1点"]);
+    assert.match(before.text, /第1問 A 正解/);
+
+    send(socket, participantLeft(3, "h001"));
+    assert.deepEqual(outputs(client), before);
+
+    send(socket, {
+      ...buzzerState({ ...finished, phase: "finished", revision: 3, participants: SAME_NAME.slice(1) }),
+      final_players: SAME_NAME.slice(1),
+    });
+    assert.deepEqual(outputs(client), before);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("終了結果でも、同名の参加者どうしは区別する（#858）", () => {
+  const client = startClient();
+  try {
+    const players = [participant("p001", "A"), participant("p002", "A")];
+    const socket = joinAs(client, buzzerState({ selfId: "p001", phase: "waiting", participants: players }));
+    send(socket, phaseChanged(2, "finished"));
+    send(socket, participantLeft(3, "p002"));
+    assert.deepEqual(client.childTextContents("ranking"), ["1位 A #p001 0点", "1位 A #p002 0点"]);
+  } finally {
+    client.dispose();
+  }
+});

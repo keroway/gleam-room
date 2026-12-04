@@ -692,7 +692,7 @@ pub fn index_html() -> String {
     let rank = 0;
     return sorted.map((entry, index) => {
       if (index === 0 || entry.score !== sorted[index - 1].score) rank = index + 1;
-      return { ...entry, name: labelFor(entry.participant_id, entry.name), rank };
+      return { ...entry, name: resultLabel(entry.participant_id, entry.name), rank };
     });
   }
 
@@ -721,7 +721,7 @@ pub fn index_html() -> String {
     if (results.length > 0) {
       lines.push(\"\", \"問題ごとの結果\");
       for (const r of results) {
-        const name = labelFor(r.participant_id, r.display_name);
+        const name = resultLabel(r.participant_id, r.display_name);
         lines.push(`第${r.round_id}問 ${name} ${r.judgment === \"correct\" ? \"正解\" : \"誤答\"}`);
       }
     }
@@ -767,7 +767,7 @@ pub fn index_html() -> String {
       results.map((r) => [
         r.round_id,
         r.participant_id,
-        labelFor(r.participant_id, r.display_name),
+        resultLabel(r.participant_id, r.display_name),
         r.judgment,
         correctionHolds.has(`${r.round_id}:${r.participant_id}`),
       ]),
@@ -778,7 +778,7 @@ pub fn index_html() -> String {
       ...results.map((r) => {
         const li = document.createElement(\"li\");
         const verdict = r.judgment === \"correct\" ? \"正解\" : \"誤答\";
-        li.textContent = `第${r.round_id}問 ${labelFor(r.participant_id, r.display_name)} ${verdict}`;
+        li.textContent = `第${r.round_id}問 ${resultLabel(r.participant_id, r.display_name)} ${verdict}`;
         if (canCorrect) {
           // 判定の訂正（#769）。サーバは同じ判定への訂正を拒否するので、
           // 押し直しても得点は二重に変わらない。
@@ -872,9 +872,9 @@ pub fn index_html() -> String {
   // 同じ表示名が複数いるときだけ、ID の先頭を添えて見分ける（#850）。移譲先・
   // 参加者一覧・判定履歴・順位・保存結果で対応させる。退出者の判定も区別できるように、
   // 判定が残る人も数える（#854）。順番ではなく ID から作る。
-  function labelFor(id, name) {
+  function labelFor(id, name, people = [...results, ...(finalPlayers ?? []), ...participants.values()]) {
     const known = new Map();
-    for (const p of [...results, ...(finalPlayers ?? []), ...participants.values()]) {
+    for (const p of people) {
       known.set(p.participant_id, p.display_name);
     }
     const others = [...known].filter(([otherId, otherName]) => otherName === name && otherId !== id);
@@ -882,6 +882,14 @@ pub fn index_html() -> String {
     let length = 4;
     while (length < id.length && others.some(([otherId]) => otherId.startsWith(id.slice(0, length)))) length += 1;
     return `${name} #${id.slice(0, length)}`;
+  }
+
+  // 判定履歴・順位・保存結果の名前。終了後は確定した結果と終了時点の参加者だけで
+  // 同名を数え、司会の退出や復帰で表記が変わらないようにする（#858）。
+  function resultLabel(id, name) {
+    return phase === \"finished\"
+      ? labelFor(id, name, [...results, ...(finalPlayers ?? currentPlayers())])
+      : labelFor(id, name);
   }
 
   function participantLabel(participant) {
