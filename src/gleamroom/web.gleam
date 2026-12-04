@@ -561,14 +561,18 @@ pub fn index_html() -> String {
   function phaseText() {
     switch (phase) {
       case \"waiting\": {
+        // 押順がなく閉じてもいない問題は開き直せるので、正解への訂正が
+        // 履歴にあっても受付前の案内を出す（#863）。
+        if (!questionClosed && buzzes.length === 0) {
+          return selfRole === \"host\" ? \"受付前（「受付開始」で始まります）\" : \"受付前：司会が始めるのを待っています\";
+        }
         const correct = correctNamesInRound();
         if (correct !== null) {
           return selfRole === \"host\"
             ? `正解：${correct}（「次の問題へ」で次へ）`
             : `正解：${correct}`;
         }
-        if (questionClosed || buzzes.length > 0) return \"この問題は終わりました\";
-        return selfRole === \"host\" ? \"受付前（「受付開始」で始まります）\" : \"受付前：司会が始めるのを待っています\";
+        return \"この問題は終わりました\";
       }
       case \"open\":
         if (selfRole === \"player\" && excluded.includes(selfId)) {
