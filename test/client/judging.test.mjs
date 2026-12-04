@@ -478,6 +478,28 @@ test("訂正後に受付し直して次の回答者が誤答なら、進行欄�
   }
 });
 
+test("訂正後に受付し直して一時停止したら、受付前と案内し、閉じれば正解者を出す（#863）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost());
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, resultCorrected(4, 1, "alice", "correct"));
+    send(socket, reopened(5));
+    send(socket, phaseChanged(6, "waiting"));
+    assert.match(client.textOf("phase"), /受付前（「受付開始」で始まります）/);
+    assert.equal(client.isDisabled("open-acceptance"), false);
+    assert.equal(client.node("history").children[0].textContent, "第1問 Alice 正解");
+
+    // スキップで閉じた問題は開き直せないので、正解者を出す。
+    send(socket, { ...phaseChanged(7, "waiting"), closed: true });
+    assert.match(client.textOf("phase"), /正解：Alice（「次の問題へ」で次へ）/);
+    assert.equal(client.isDisabled("open-acceptance"), true);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("再同期しても、直近の誤答より前の正解訂正を進行欄に出さない（#833）", () => {
   const client = startClient();
   try {
