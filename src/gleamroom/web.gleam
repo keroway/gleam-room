@@ -539,7 +539,7 @@ pub fn index_html() -> String {
   }
 
   function answererName() {
-    return answererId === null ? null : nameOf(answererId);
+    return answererId === null ? null : labelFor(answererId, nameOf(answererId));
   }
 
   // この問題で正解した人（#769）。通常は1人だが、誤答を正解に訂正したあと
@@ -870,9 +870,9 @@ pub fn index_html() -> String {
   }
 
   // 同じ表示名が複数いるときだけ、ID の先頭を添えて見分ける（#850）。移譲先・
-  // 参加者一覧・判定履歴・順位・保存結果で対応させる。退出者の判定も区別できるように、
-  // 判定が残る人も数える（#854）。順番ではなく ID から作る。
-  function labelFor(id, name, people = [...results, ...(finalPlayers ?? []), ...participants.values()]) {
+  // 参加者一覧・押順・回答者・判定履歴・順位・保存結果で対応させる。退出者も区別できる
+  // ように、判定が残る人（#854）と押順に残る人（#859）も数える。順番ではなく ID から作る。
+  function labelFor(id, name, people = [...buzzes, ...results, ...(finalPlayers ?? []), ...participants.values()]) {
     const known = new Map();
     for (const p of people) {
       known.set(p.participant_id, p.display_name);
@@ -918,7 +918,7 @@ pub fn index_html() -> String {
         .sort((a, b) => a.position - b.position)
         .map((b) => {
           const li = document.createElement(\"li\");
-          li.textContent = b.display_name;
+          li.textContent = labelFor(b.participant_id, b.display_name);
           return li;
         }),
     );
@@ -1099,7 +1099,6 @@ pub fn index_html() -> String {
         }
         if (admit(message) !== \"apply\") return false;
         participants.set(message.participant.participant_id, message.participant);
-        renderParticipants();
         log(`joined: ${message.participant.display_name}`);
         break;
       case \"participant_left\":
@@ -1114,7 +1113,6 @@ pub fn index_html() -> String {
           answererId = null;
           noAnswererReason = \"left\";
         }
-        renderParticipants();
         log(`left: ${message.participant_id}`);
         break;
       case \"participant_disconnected\":
@@ -1128,7 +1126,6 @@ pub fn index_html() -> String {
         const participant = participants.get(message.participant_id);
         if (participant) {
           participants.set(message.participant_id, { ...participant, connected });
-          renderParticipants();
         }
         log(`${connected ? \"reconnected\" : \"disconnected\"}: ${participant?.display_name ?? message.participant_id}`);
         break;
@@ -1148,7 +1145,6 @@ pub fn index_html() -> String {
         // revision の順に適用しているので取り違えない）。
         if (phase === \"open\" && message.phase === \"locked\") answererId = message.participant_id;
         if (PHASES.includes(message.phase)) phase = message.phase;
-        renderBuzzes();
         log(`buzz accepted: ${message.participant_id} (#${message.position})`);
         break;
       case \"round_reset\":
@@ -1165,7 +1161,6 @@ pub fn index_html() -> String {
         questionClosed = false;
         clearRoundFullNotice();
         holdNextQuestion();
-        renderBuzzes();
         log(`round reset: next question (round ${roundId})`);
         break;
       case \"phase_changed\":
@@ -1229,7 +1224,6 @@ pub fn index_html() -> String {
         answererId = null;
         phase = \"open\";
         clearRoundFullNotice();
-        renderBuzzes();
         log(\"reopened\");
         break;
       case \"result_corrected\": {
@@ -1283,7 +1277,6 @@ pub fn index_html() -> String {
           selfRole = \"host\";
           noticeEl.textContent = \"あなたが司会になりました\";
         }
-        renderParticipants();
         log(`host: ${participants.get(message.to)?.display_name ?? message.to}`);
         break;
       }
@@ -1292,6 +1285,9 @@ pub fn index_html() -> String {
         return false;
     }
     revision = message.revision;
+    // 同名の印は参加者・押順・結果の全体で決まるので、どの通知でも描き直す（#859）。
+    renderParticipants();
+    renderBuzzes();
     renderRoleView();
     return true;
   }

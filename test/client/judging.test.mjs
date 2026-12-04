@@ -789,6 +789,60 @@ test("同名の2人は判定履歴・順位・保存結果でも印で区別し�
   }
 });
 
+test("同名の2人は押順と現在の回答者でも印で区別し、退出後も保つ（#859）", () => {
+  const client = startClient();
+  try {
+    const host = participant("host", "Host", { role: "host" });
+    const socket = joinAs(
+      client,
+      asHost({ participants: [host, participant("p001", "A"), participant("p002", "A")] }),
+    );
+    send(socket, buzzAccepted(2, { participantId: "p001", displayName: "A" }));
+    send(socket, buzzAccepted(3, { participantId: "p002", displayName: "A", position: 2 }));
+    assert.deepEqual(client.childTextContents("buzzes"), ["A #p001", "A #p002"]);
+    assert.match(client.textOf("phase"), /回答者：A #p001/);
+
+    client.click("judge-incorrect");
+    const wrong = lastSent(socket, "judge_incorrect");
+    assert.equal(wrong.participant_id, "p001");
+    send(socket, reply(wrong.request_id, judged(4, { participantId: "p001", displayName: "A", judgment: "incorrect" })));
+
+    client.click("next-candidate");
+    const next = lastSent(socket, "next_candidate");
+    send(socket, reply(next.request_id, answererChanged(5, "p002", "locked")));
+    assert.match(client.textOf("phase"), /回答者：A #p002/);
+
+    // 判定のない同名の人が退出しても、押順に残る間は区別する。
+    send(socket, participantLeft(6, "p001"));
+    assert.deepEqual(client.childTextContents("buzzes"), ["A #p001", "A #p002"]);
+    assert.match(client.textOf("phase"), /回答者：A #p002/);
+
+    client.click("judge-correct");
+    assert.equal(lastSent(socket, "judge_correct").participant_id, "p002");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("判定のない同名の人が退出しても、押順の印は残る（#859）", () => {
+  const client = startClient();
+  try {
+    const host = participant("host", "Host", { role: "host" });
+    const socket = joinAs(
+      client,
+      asHost({ participants: [host, participant("p001", "A"), participant("p002", "A")] }),
+    );
+    send(socket, buzzAccepted(2, { participantId: "p001", displayName: "A" }));
+    send(socket, buzzAccepted(3, { participantId: "p002", displayName: "A", position: 2 }));
+    send(socket, participantLeft(4, "p002"));
+    assert.deepEqual(client.childTextContents("buzzes"), ["A #p001", "A #p002"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "A #p001"]);
+    assert.match(client.textOf("phase"), /回答者：A #p001/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {
