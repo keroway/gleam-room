@@ -547,7 +547,7 @@ pub fn index_html() -> String {
   function correctNamesInRound() {
     const names = results
       .filter((r) => r.round_id === roundId && r.judgment === \"correct\")
-      .map((r) => r.display_name);
+      .map((r) => resultLabel(r.participant_id, r.display_name));
     return names.length > 0 ? names.join(\"、\") : null;
   }
 

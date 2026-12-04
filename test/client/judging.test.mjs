@@ -843,6 +843,53 @@ test("判定のない同名の人が退出しても、押順の印は残る（#8
   }
 });
 
+test("正解の直後と誤答への訂正後も、進行欄の正解者を印で区別する（#862）", () => {
+  const client = startClient();
+  try {
+    const host = participant("host", "Host", { role: "host" });
+    const socket = joinAs(
+      client,
+      asHost({ participants: [host, participant("p001", "A"), participant("p002", "A")] }),
+    );
+    send(socket, buzzAccepted(2, { participantId: "p001", displayName: "A" }));
+    send(socket, buzzAccepted(3, { participantId: "p002", displayName: "A", position: 2 }));
+
+    client.click("judge-correct");
+    const right = lastSent(socket, "judge_correct");
+    send(socket, reply(right.request_id, judged(4, { participantId: "p001", displayName: "A", judgment: "correct" })));
+    assert.match(client.textOf("phase"), /正解：A #p001（/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("誤答を正解に訂正した表示でも、正解者を印で区別する（#862）", () => {
+  const client = startClient();
+  try {
+    const host = participant("host", "Host", { role: "host" });
+    const socket = joinAs(
+      client,
+      asHost({ participants: [host, participant("p001", "A"), participant("p002", "A")] }),
+    );
+    send(socket, buzzAccepted(2, { participantId: "p001", displayName: "A" }));
+    send(socket, buzzAccepted(3, { participantId: "p002", displayName: "A", position: 2 }));
+
+    client.click("judge-incorrect");
+    const wrong = lastSent(socket, "judge_incorrect");
+    send(socket, reply(wrong.request_id, judged(4, { participantId: "p001", displayName: "A", judgment: "incorrect" })));
+
+    client.clickWithin("history", client.node("history").children[0].children[0]);
+    const fix = lastSent(socket, "correct_result");
+    send(
+      socket,
+      reply(fix.request_id, judged(5, { participantId: "p001", displayName: "A", judgment: "correct", phase: "locked" })),
+    );
+    assert.match(client.textOf("phase"), /A #p001の回答は正解に訂正されました/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は順位を出すが、書き出しの部品は出さない", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {
