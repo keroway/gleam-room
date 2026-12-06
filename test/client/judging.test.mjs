@@ -702,6 +702,56 @@ test("コピー API の応答待ち中に訂正が入り、その後拒否され
   }
 });
 
+test("別の部屋に参加したら、前の部屋で出したコピーの案内を消す（#869）", () => {
+  const client = startClient({ execCommand: () => true });
+  try {
+    client.submitJoin("FIRST", "Alice");
+    const first = client.latestSocket();
+    first.handlers.open?.();
+    send(first, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    client.click("copy-results");
+    assert.match(client.textOf("export-result"), /コピーしました/);
+
+    first.handlers.close?.();
+    client.submitJoin("SECOND", "Bob");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    send(second, asHost());
+    assert.equal(client.textOf("export-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("コピーの完了が別の部屋への切り替え後に届いても、案内を出さない（#869）", async () => {
+  let resolveWrite;
+  const client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((resolve) => {
+          resolveWrite = resolve;
+        }),
+    },
+  });
+  try {
+    client.submitJoin("FIRST", "Alice");
+    const first = client.latestSocket();
+    first.handlers.open?.();
+    send(first, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    client.click("copy-results");
+    first.handlers.close?.();
+    client.submitJoin("SECOND", "Bob");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    send(second, asHost());
+    resolveWrite();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(client.textOf("export-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
 function finishAndDisconnect(client) {
   const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
   send(socket, phaseChanged(2, "finished"));
