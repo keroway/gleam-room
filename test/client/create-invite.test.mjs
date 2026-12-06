@@ -387,6 +387,45 @@ test("コピー API が使えない http でも、選択してのコピーでコ
   }
 });
 
+test("コピーの失敗が部屋の切り替え後に届いても、別の部屋の URL を選択・コピーしない（#871）", async () => {
+  const commands = [];
+  const rejects = [];
+  const client = startClient({
+    clipboard: {
+      writeText: () => new Promise((_, reject) => rejects.push(reject)),
+    },
+    execCommand: (command) => {
+      commands.push(command);
+      return true;
+    },
+  });
+  try {
+    created(client);
+    client.click("copy-invite");
+    client.click("leave");
+    const first = client.latestSocket();
+    const { request_id } = JSON.parse(first.sent.at(-1));
+    send(first, { type: "reply", request_id, result: { type: "left" } });
+    client.submitCreate("Host");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    send(second, {
+      ...buzzerState({ selfId: "me" }),
+      resume_token: RESUME_TOKEN,
+      room_id: "SECOND",
+      host_token: HOST_TOKEN,
+    });
+    assert.equal(client.node("invite-url").value, "http://127.0.0.1:4000/r/SECOND");
+    rejects[0](new Error("denied"));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(commands, []);
+    assert.equal(client.node("invite-url").selected, undefined);
+    assert.equal(client.textOf("copy-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("末尾に / が付いた招待 URL も同じ部屋の招待として扱う", () => {
   const client = startClient({ pathname: `/r/${CODE}/` });
   try {

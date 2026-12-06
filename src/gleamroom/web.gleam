@@ -1698,7 +1698,12 @@ pub fn index_html() -> String {
   copyButton.addEventListener(\"click\", () => {
     // navigator.clipboard は https（と localhost）でしか使えない。LAN 内の
     // http で開いたスマホでもコピーできるよう、選択してからの copy に落とす。
+    // 押した時点の招待URLに結び付ける（#871）。応答までに部屋が切り替わったら、
+    // 別の部屋のURLを選択・コピーしたり案内を出したりしない。
+    const url = inviteUrlInput.value;
+    const stale = () => inviteUrlInput.value !== url;
     const fallback = () => {
+      if (stale()) return;
       inviteUrlInput.select?.();
       let copied = false;
       try {
@@ -1715,7 +1720,8 @@ pub fn index_html() -> String {
       fallback();
       return;
     }
-    clipboard.writeText(inviteUrlInput.value).then(() => {
+    clipboard.writeText(url).then(() => {
+      if (stale()) return;
       copyResultEl.textContent = \"招待URLをコピーしました\";
     }, fallback);
   });
