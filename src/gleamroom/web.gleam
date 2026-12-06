@@ -1293,7 +1293,7 @@ pub fn index_html() -> String {
         if (message.from === selfId) {
           selfRole = \"player\";
           forgetHostToken();
-          noticeEl.textContent = \"司会を渡しました。これからは参加者として BUZZ できます\";
+          noticeEl.textContent = \"司会を渡しました。これからは参加者です\";
         }
         if (message.to === selfId) {
           selfRole = \"host\";
