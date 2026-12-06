@@ -732,6 +732,14 @@ pub fn index_html() -> String {
     return lines.join(\"\\n\");
   }
 
+  let exportResultRoom = null;
+
+  function showExportResult(room, message) {
+    if (room !== (lastJoin?.roomId ?? \"\")) return;
+    exportResultEl.textContent = message;
+    exportResultRoom = room;
+  }
+
   function renderResults() {
     const joined = isConnected && phase !== null;
     resultsEl.hidden = !joined && finishedExport === null;
@@ -753,6 +761,12 @@ pub fn index_html() -> String {
     );
     const canCorrect = selfRole === \"host\" && phase !== \"finished\";
     renderHistory(canCorrect);
+    // コピーの案内は書き出した部屋の結果に対するもの。別の部屋に切り替わったら消す。
+    const currentRoom = lastJoin?.roomId ?? \"\";
+    if (currentRoom !== exportResultRoom) {
+      exportResultEl.textContent = \"\";
+      exportResultRoom = currentRoom;
+    }
     exportCsvLink.href = \"data:text/csv;charset=utf-8,\" + encodeURIComponent(resultsCsv());
     resultsTextEl.value = resultsText();
     finishedExport =
@@ -1583,6 +1597,7 @@ pub fn index_html() -> String {
   });
   copyResultsButton.addEventListener(\"click\", () => {
     const text = exportText();
+    const room = lastJoin?.roomId ?? \"\";
     const fallback = () => {
       // 非同期の拒否までに訂正が入りうるため、実行時点の表示で欄を更新する
       resultsTextEl.value = exportText();
@@ -1593,9 +1608,12 @@ pub fn index_html() -> String {
       } catch (_) {
         copied = false;
       }
-      exportResultEl.textContent = copied
-        ? \"結果をコピーしました\"
-        : \"自動でコピーできませんでした。下の欄の結果を選んでコピーしてください\";
+      showExportResult(
+        room,
+        copied
+          ? \"結果をコピーしました\"
+          : \"自動でコピーできませんでした。下の欄の結果を選んでコピーしてください\",
+      );
     };
     const clipboard = globalThis.navigator?.clipboard;
     if (!clipboard?.writeText) {
@@ -1603,7 +1621,7 @@ pub fn index_html() -> String {
       return;
     }
     clipboard.writeText(text).then(() => {
-      exportResultEl.textContent = \"結果をコピーしました\";
+      showExportResult(room, \"結果をコピーしました\");
     }, fallback);
   });
   transferSelect.addEventListener(\"change\", () => {
