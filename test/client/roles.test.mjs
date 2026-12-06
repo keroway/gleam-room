@@ -284,6 +284,28 @@ test("ID の先頭が同じ同名の参加者は、区別できる長さまで�
   }
 });
 
+test("同名識別用の印が別の参加者の表示名と一致するときは、印を伸ばして見分ける（#868）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({
+        participants: [
+          participant("host", "Host", { role: "host" }),
+          participant("aBcD_1", "A"),
+          participant("eFgH_1", "A"),
+          participant("iJkL_1", "A #aBcD"),
+        ],
+      }),
+    );
+    const labels = client.childTextContents("participants");
+    assert.equal(new Set(labels).size, labels.length);
+    assert.deepEqual(labels, ["Host（司会）", "A #aBcD_", "A #eFgH", "A #aBcD"]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("選んだ移譲先が切断したら未選択になり、別の相手へ送らず選び直すまで押せない", () => {
   const client = startClient();
   try {
