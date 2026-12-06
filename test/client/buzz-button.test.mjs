@@ -280,6 +280,18 @@ test("前の round を名指しした BUZZ は stale_round で拒否され、新
   }
 });
 
+test("stale_round の拒否だけが届いたら state を取り直す（#872）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, aliceAndBob());
+    client.click("buzz");
+    send(socket, reply(lastSent(socket, "buzz").request_id, error("stale_round")));
+    assert.ok(lastSent(socket, "sync"), "sync を要求していない");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("state に自分の buzz があれば最初から押下済みとして表示する（サーバ権威）", () => {
   const client = startClient();
   try {

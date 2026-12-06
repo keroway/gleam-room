@@ -1333,7 +1333,7 @@ pub fn index_html() -> String {
     not_accepting: \"まだ受付が始まっていません\",
     forbidden: \"この操作は司会だけができます\",
     invalid_phase: \"今の段階ではその操作はできません\",
-    stale_round: \"画面が古い問題のままでした。最新の状態を表示しています\",
+    stale_round: \"画面が古い問題のままでした。最新の状態を取得しています\",
     session_finished: \"この部屋は終了しています\",
     session_full: \"問題数（200問）か判定の数（1000件）の上限に達しました\",
     invalid_target: \"その人には操作できません（回答者が変わったか、相手が接続していません）\",
@@ -1467,7 +1467,9 @@ pub fn index_html() -> String {
     }
     // 押下済みだとサーバが言うのに手元の一覧に無いなら、どこかで通知を
     // 取りこぼしている。内容を推測せず state を取り直す（#765）。
-    if (message.code === \"already_buzzed\") requestSync();
+    // 古い問題への操作の拒否は、問題切り替えの通知を取りこぼした印（#872）。
+    // 後続の通知を待たず、重複抑止付きの再同期で追いつく。
+    if (message.code === \"already_buzzed\" || message.code === \"stale_round\") requestSync();
   }
 
   function handleServerMessage(message) {
