@@ -884,7 +884,11 @@ pub fn index_html() -> String {
     const others = [...known].filter(([otherId, otherName]) => otherName === name && otherId !== id);
     if (others.length === 0) return name;
     let length = 4;
-    while (length < id.length && others.some(([otherId]) => otherId.startsWith(id.slice(0, length)))) length += 1;
+    // 生成したラベルが別の参加者の表示名と一致するときも、ID を伸ばして見分ける（#868）。
+    const clashes = (len) =>
+      others.some(([otherId]) => otherId.startsWith(id.slice(0, len))) ||
+      [...known].some(([otherId, otherName]) => otherId !== id && otherName === `${name} #${id.slice(0, len)}`);
+    while (length < id.length && clashes(length)) length += 1;
     return `${name} #${id.slice(0, length)}`;
   }
 
