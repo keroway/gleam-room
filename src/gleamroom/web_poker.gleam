@@ -583,6 +583,10 @@ pub fn poker_html() -> String {
         // room_full/room_unavailable/room_busy 等の接続レベルのエラーは
         // client_js.gleam の共有処理が扱う。
         if (handleConnectionError(message.code)) {
+          // 満員の理由を Join の横の状態欄に出す（#875）。状態は disconnected のまま。
+          if (message.code === \"room_full\") {
+            statusEl.textContent = \"満員のため参加できません（disconnected）\";
+          }
           break;
         }
         // 未決の reveal があるときの rate_limited は reveal への拒否とみなす（#718）。
