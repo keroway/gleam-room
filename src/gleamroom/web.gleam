@@ -1730,6 +1730,15 @@ pub fn index_html() -> String {
     connect(invitedRoom, \"会場表示\");
     return;
   }
+  // 会場表示のパスで部屋コードが無効なら、保存済みの別の部屋へ自動接続せず
+  // 案内だけ出す（#870）。
+  if (displayMode && invitedRoom === null) {
+    document.body?.classList?.add(\"display-mode\");
+    entryEl.hidden = true;
+    statusEl.textContent = \"会場表示の部屋コードが正しくありません\";
+    statusEl.dataset.state = \"resume-failed\";
+    return;
+  }
   if (invitedRoom !== null) enterInviteMode(invitedRoom);
 
   // 再読み込み・タブの復元では、保存した参加に自動で戻る（#766）。別の部屋の
