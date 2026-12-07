@@ -110,6 +110,32 @@ for (const code of ["room_full", "invalid_display_name", "invalid_room_id", "roo
   });
 }
 
+// 満員の拒否理由が参加フォームの状態欄に出る（#875）。
+test("room_full 拒否では状態欄に満員と分かる文言が出て、再 join 成立で connected に戻る", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    client.submitJoin();
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    socket.handlers.message?.({
+      data: JSON.stringify({ type: "error", code: "room_full", message: "full" }),
+    });
+
+    assert.match(client.textOf("status"), /満員/);
+    assert.equal(client.connectionState(), "disconnected");
+
+    client.submitJoin();
+    const retry = client.latestSocket();
+    retry.handlers.open?.();
+    retry.handlers.message?.({
+      data: JSON.stringify({ type: "state", phase: "voting", participants: [], votes: [] }),
+    });
+    assert.equal(client.textOf("status"), "connected");
+  } finally {
+    client.dispose();
+  }
+});
+
 // 拒否後に再joinが成立した後、旧ソケットの遅延closeが現行接続を壊す問題の回帰テスト（#645）。
 test("拒否→再join成立後に旧ソケットのcloseが遅延発火しても現行接続は維持される", () => {
   const client = startClient(POKER_MODULE);

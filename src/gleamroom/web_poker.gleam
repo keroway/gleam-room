@@ -338,13 +338,23 @@ pub fn poker_html() -> String {
     }
   }
 
+  // 同名の参加者を区別するラベル（#874）。参加者一覧と公開結果で同じ
+  // participant_id に同じ番号を使う（participants の挿入順で採番）。
+  function participantLabel(participantId, displayName) {
+    const sameName = [...participants.values()].filter(
+      (p) => p.display_name === displayName,
+    );
+    if (sameName.length < 2) return displayName;
+    const index = sameName.findIndex((p) => p.participant_id === participantId);
+    return index < 0 ? displayName : `${displayName} (${index + 1})`;
+  }
+
   function renderParticipants() {
     participantsEl.replaceChildren(
       ...[...participants.values()].map((p) => {
         const li = document.createElement(\"li\");
-        li.textContent = p.has_voted
-          ? `${p.display_name} ✓`
-          : p.display_name;
+        const label = participantLabel(p.participant_id, p.display_name);
+        li.textContent = p.has_voted ? `${label} ✓` : label;
         return li;
       }),
     );
@@ -354,7 +364,8 @@ pub fn poker_html() -> String {
     votesEl.replaceChildren(
       ...votes.map((v) => {
         const li = document.createElement(\"li\");
-        li.textContent = `${v.display_name}: ${v.value ?? \"(no vote)\"}`;
+        const label = participantLabel(v.participant_id, v.display_name);
+        li.textContent = `${label}: ${v.value ?? \"(no vote)\"}`;
         return li;
       }),
     );
@@ -583,6 +594,10 @@ pub fn poker_html() -> String {
         // room_full/room_unavailable/room_busy 等の接続レベルのエラーは
         // client_js.gleam の共有処理が扱う。
         if (handleConnectionError(message.code)) {
+          // 満員の理由を Join の横の状態欄に出す（#875）。状態は disconnected のまま。
+          if (message.code === \"room_full\") {
+            statusEl.textContent = \"満員のため参加できません（disconnected）\";
+          }
           break;
         }
         // 未決の reveal があるときの rate_limited は reveal への拒否とみなす（#718）。

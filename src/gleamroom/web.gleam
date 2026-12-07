@@ -1293,7 +1293,7 @@ pub fn index_html() -> String {
         if (message.from === selfId) {
           selfRole = \"player\";
           forgetHostToken();
-          noticeEl.textContent = \"司会を渡しました。これからは参加者として BUZZ できます\";
+          noticeEl.textContent = \"司会を渡しました。これからは参加者です\";
         }
         if (message.to === selfId) {
           selfRole = \"host\";
@@ -1333,7 +1333,7 @@ pub fn index_html() -> String {
     not_accepting: \"まだ受付が始まっていません\",
     forbidden: \"この操作は司会だけができます\",
     invalid_phase: \"今の段階ではその操作はできません\",
-    stale_round: \"画面が古い問題のままでした。最新の状態を表示しています\",
+    stale_round: \"画面が古い問題のままでした。最新の状態を取得しています\",
     session_finished: \"この部屋は終了しています\",
     session_full: \"問題数（200問）か判定の数（1000件）の上限に達しました\",
     invalid_target: \"その人には操作できません（回答者が変わったか、相手が接続していません）\",
@@ -1467,7 +1467,9 @@ pub fn index_html() -> String {
     }
     // 押下済みだとサーバが言うのに手元の一覧に無いなら、どこかで通知を
     // 取りこぼしている。内容を推測せず state を取り直す（#765）。
-    if (message.code === \"already_buzzed\") requestSync();
+    // 古い問題への操作の拒否は、問題切り替えの通知を取りこぼした印（#872）。
+    // 後続の通知を待たず、重複抑止付きの再同期で追いつく。
+    if (message.code === \"already_buzzed\" || message.code === \"stale_round\") requestSync();
   }
 
   function handleServerMessage(message) {
@@ -1698,7 +1700,12 @@ pub fn index_html() -> String {
   copyButton.addEventListener(\"click\", () => {
     // navigator.clipboard は https（と localhost）でしか使えない。LAN 内の
     // http で開いたスマホでもコピーできるよう、選択してからの copy に落とす。
+    // 押した時点の招待URLに結び付ける（#871）。応答までに部屋が切り替わったら、
+    // 別の部屋のURLを選択・コピーしたり案内を出したりしない。
+    const url = inviteUrlInput.value;
+    const stale = () => inviteUrlInput.value !== url;
     const fallback = () => {
+      if (stale()) return;
       inviteUrlInput.select?.();
       let copied = false;
       try {
@@ -1715,7 +1722,8 @@ pub fn index_html() -> String {
       fallback();
       return;
     }
-    clipboard.writeText(inviteUrlInput.value).then(() => {
+    clipboard.writeText(url).then(() => {
+      if (stale()) return;
       copyResultEl.textContent = \"招待URLをコピーしました\";
     }, fallback);
   });
@@ -1728,6 +1736,15 @@ pub fn index_html() -> String {
     entryEl.hidden = true;
     lastJoin = { roomId: invitedRoom, displayName: \"会場表示\" };
     connect(invitedRoom, \"会場表示\");
+    return;
+  }
+  // 会場表示のパスで部屋コードが無効なら、保存済みの別の部屋へ自動接続せず
+  // 案内だけ出す（#870）。
+  if (displayMode && invitedRoom === null) {
+    document.body?.classList?.add(\"display-mode\");
+    entryEl.hidden = true;
+    statusEl.textContent = \"会場表示の部屋コードが正しくありません\";
+    statusEl.dataset.state = \"resume-failed\";
     return;
   }
   if (invitedRoom !== null) enterInviteMode(invitedRoom);

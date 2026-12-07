@@ -345,6 +345,24 @@ test("誤答した参加者はその問題では押せず、理由が分かる",
   }
 });
 
+test("誤答済みの参加者が司会を返しても、押せると案内しない（#873）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asPlayer("alice"));
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, judged(3, { participantId: "alice", displayName: "Alice", judgment: "incorrect" }));
+    send(socket, reopened(4));
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 5, from: "host", to: "alice" });
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 6, from: "alice", to: "host" });
+    assert.match(client.textOf("notice"), /司会を渡しました/);
+    assert.doesNotMatch(client.textOf("notice"), /BUZZ できます/);
+    assert.equal(client.isDisabled("buzz"), true, "誤答したのに押せる");
+    assert.match(client.textOf("phase"), /もう押せません/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("順位は同点を同じ順位にし、退出した人の得点も判定時の名前で残す", () => {
   const client = startClient();
   try {

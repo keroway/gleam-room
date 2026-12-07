@@ -731,6 +731,41 @@ test("revealed で未投票者(value: null)は votes 要素に (no vote) とし�
   }
 });
 
+test("同名の参加者は参加者一覧と公開結果で同じ番号付きラベルで区別される（#874）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: false },
+      { participant_id: "p2", display_name: "Alice", has_voted: false },
+      { participant_id: "p3", display_name: "Bob", has_voted: false },
+    ]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (1)", "Alice (2)", "Bob"]);
+
+    socket.handlers.message?.({
+      data: JSON.stringify({ type: "vote_registered", participant_id: "p2" }),
+    });
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (1)", "Alice (2) ✓", "Bob"]);
+
+    socket.handlers.message?.({
+      data: JSON.stringify({
+        type: "revealed",
+        votes: [
+          { participant_id: "p1", display_name: "Alice", value: null },
+          { participant_id: "p2", display_name: "Alice", value: "8" },
+          { participant_id: "p3", display_name: "Bob", value: null },
+        ],
+      }),
+    });
+    assert.deepEqual(client.childTextContents("votes"), [
+      "Alice (1): (no vote)",
+      "Alice (2): 8",
+      "Bob: (no vote)",
+    ]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("Revealed中にjoinしたclientは、state.votesから他参加者の確定済み投票値を受け取る（#407）", () => {
   const client = startClient(POKER_MODULE);
   try {
