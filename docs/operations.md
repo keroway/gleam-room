@@ -5,8 +5,8 @@ machine; nothing here is a production deployment.
 
 ## Requirements
 
-- Erlang/OTP 27 and Gleam 1.19.2 (the versions CI uses,
-  `.github/workflows/ci.yml`).
+- Erlang/OTP and Gleam, at the versions CI uses: `otp-version` and
+  `gleam-version` in `.github/workflows/ci.yml`.
 - One process serves everything: the buzzer (`/`, `/r/<code>`,
   `/r/<code>/display`, `/ws`), Planning Poker (`/poker`, `/poker/ws`) and
   `/health`. No database, no other service.
