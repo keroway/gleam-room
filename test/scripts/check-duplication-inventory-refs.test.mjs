@@ -117,6 +117,31 @@ test("bulletでない散文段落内の引用も検証する(#605)", () => {
   assert.match(drift.err, /does not contain any of \[beta\]/);
 });
 
+test("定義の途中から始まる・途中で終わる引用はエラー(#891)", () => {
+  // どちらの引用も範囲内に識別子が現れるので、出現チェックだけでは通る。
+  const head = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:3-5`\n");
+  assert.equal(head.code, 1);
+  assert.match(head.err, /cuts through the definition of beta \(lines 5-7\)/);
+  const recursive = "pub fn gamma() {\n  gamma()\n}\n\n";
+  const tail = run({ "src/a.gleam": recursive }, "- `gamma` は `a.gleam:2-4`\n");
+  assert.equal(tail.code, 1);
+  assert.match(tail.err, /cuts through the definition of gamma \(lines 1-3\)/);
+});
+
+test("定義全体を含む引用と、定義の内側だけの引用は通る(#891)", () => {
+  const whole = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:4-8`\n");
+  assert.equal(whole.code, 0, whole.err);
+  const inside = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:5-6`\n");
+  assert.equal(inside.code, 0, inside.err);
+});
+
+test("型の別名の後の opaque type を別名の本体とみなさない(#891)", () => {
+  const source =
+    "/// Alias の説明\npub type Alias = Int\n\npub opaque type Box {\n  Box\n}\n";
+  const r = run({ "src/a.gleam": source }, "- `Alias` は `a.gleam:1-2`\n");
+  assert.equal(r.code, 0, r.err);
+});
+
 test("カンマ区切りの複数範囲を個別に検証する", () => {
   const r = run(
     { "src/a.gleam": FILE },

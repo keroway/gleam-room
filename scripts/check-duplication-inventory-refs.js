@@ -112,6 +112,28 @@ function readLines(relPath) {
   return fileCache.get(relPath);
 }
 
+// トップレベルの fn/type/function 定義の [開始行, 終了行](1始まり)を返す。
+// 整形済みコードを前提に、定義行の次に現れる行頭 `}` を終端とみなす。
+function definitionRanges(lines, symbol) {
+  // 開始と停止で修飾子(pub/export, opaque/async)の扱いを揃える。
+  const modifiers = "^(?:pub |export )?(?:opaque |async )?";
+  const head = new RegExp(modifiers + "(?:fn|type|function) " + symbol + "\\b");
+  const nextDefinition = new RegExp(modifiers + "(?:fn|type|const|function) ");
+  const ranges = [];
+  lines.forEach((line, i) => {
+    if (!head.test(line) || line.endsWith("}")) return;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (lines[j].startsWith("}")) {
+        ranges.push([i + 1, j + 1]);
+        return;
+      }
+      // 本体を持たない定義(型の別名など)は次の定義に当たるので対象外。
+      if (nextDefinition.test(lines[j])) return;
+    }
+  });
+  return ranges;
+}
+
 // 汎用すぎて「この範囲にある」ことの証拠にならない識別子(Gleamの組み込み型/
 // バリアント)。これらはシンボル一致チェックをスキップし、範囲の境界チェックのみ行う。
 const GENERIC_SYMBOLS = new Set([
@@ -170,6 +192,20 @@ for (const bullet of extractBullets(doc)) {
             errors.push(
               `${resolved}:${start}-${end} does not contain any of [${candidates.join(", ")}], cited in: "${bullet.trim().slice(0, 90)}..."`
             );
+          }
+          // 識別子がどこかに現れるだけでは、数行ずれた引用が通る(#891)。
+          // 挙げた識別子の定義を途中で切る範囲(片端だけが定義の内側)は拒否する。
+          // 定義全体を含む範囲と、定義の内側だけを指す範囲は許可する。
+          for (const symbol of new Set(candidates)) {
+            for (const [from, to] of definitionRanges(lines, symbol)) {
+              const cutsHead = start < from && end >= from && end < to;
+              const cutsTail = start > from && start <= to && end > to;
+              if (cutsHead || cutsTail) {
+                errors.push(
+                  `${resolved}:${start}-${end} cuts through the definition of ${symbol} (lines ${from}-${to}), cited in: "${bullet.trim().slice(0, 90)}..."`
+                );
+              }
+            }
           }
         }
       }
