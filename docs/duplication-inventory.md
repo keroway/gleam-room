@@ -39,9 +39,10 @@ Each item below is marked:
 本コミット(2026-09-17)で全節(1.1〜1.7)を再検証・更新した。#387 を受けて
 `scripts/check-duplication-inventory-refs.js`(`just check`/CI から実行)が
 `file:line` 引用の範囲外参照と、直前に挙げた識別子がその範囲に存在するかを
-機械的に検証するようになったが、bullet内の識別子とcode行の対応関係までは
-検証しないため、次に着手する人は引用箇所を開いて内容が見出しと一致するか
-目視でも確認すること。
+機械的に検証するようになった。#891 で、挙げた識別子の定義を途中で切る引用も
+検出するようにし、1.3〜1.5 の引用を直した。それでも識別子とcode行の対応関係
+すべては検証できないため、次に着手する人は引用箇所を開いて内容が見出しと
+一致するか目視でも確認すること。
 
 ### 1.1 Registry layer — `registry.gleam` vs `poker_registry.gleam`
 
@@ -93,26 +94,26 @@ layer in 1.1.
 
 Duplicated infrastructure (not domain state machine):
 
-- The `select_monitors`-based `SessionDown` wiring in `start`
-  (`room.gleam:1151-1181`, `poker.gleam:312-337`).
+- The `select_monitors`-based `SessionDown` wiring in `start` (the buzzer's
+  is in `start_room`) (`room.gleam:1161-1205`, `poker.gleam:315-340`).
 - Monitor bookkeeping. Poker keeps `sessions: Dict(process.Pid, List(#(String,
-  process.Monitor)))` with `update_sessions` (`poker.gleam:428-481`). **Since
+  process.Monitor)))` with `update_sessions` (`poker.gleam:431-484`). **Since
   #766 the buzzer diverged**: it keeps one monitor per participant
   `Attachment`, set and released by `attach`/`release_attachment`
-  (`room.gleam:1638-1664`), because a participant can now outlive and change
+  (`room.gleam:1642-1673`), because a participant can now outlive and change
   its connection.
-- Broadcasting: Poker's `broadcast_all` (`poker.gleam:484-491`) vs the
-  buzzer's `broadcast_to_attached` (`room.gleam:1861-1887`), which skips
+- Broadcasting: Poker's `broadcast_all` (`poker.gleam:487-494`) vs the
+  buzzer's `broadcast_to_attached` (`room.gleam:1871-1888`), which skips
   participants within the resume grace (#766).
-- `SessionDown` handler (`room.gleam:1333-1365`, `poker.gleam:365-411`) and
-  `ShutdownIfEmpty` handler (`room.gleam:1366-1377`, `poker.gleam:412-422`).
+- `SessionDown` handler (`room.gleam:1343-1375`, `poker.gleam:368-414`) and
+  `ShutdownIfEmpty` handler (`room.gleam:1376-1388`, `poker.gleam:415-426`).
   The buzzer's `SessionDown` now marks the participant disconnected and
   starts a grace timer instead of removing them (#766).
 - Public `dispatch`/`shutdown_if_empty` API delegating through
-  `call.try_call` (`room.gleam:1888-2007`, `poker.gleam:551-598`).
+  `call.try_call` (`room.gleam:1898-2017`, `poker.gleam:554-601`).
 - `apply_join` validation shape: same `max_display_name_length = 64` /
   `max_participants = 64` constants and the same three-way branch
-  (`room.gleam:671-735`, `poker.gleam:144-174`); `is_valid_display_name` is
+  (`room.gleam:688-751`, `poker.gleam:138-174`); `is_valid_display_name` is
   identical.
 
 Why this is deferred rather than classified "抽出すべき": generalizing it
@@ -164,13 +165,13 @@ Investigated (2026-09-17, #406):
 all of the following now live in `gleamroom/wire.gleam` and both protocol
 modules use it.
 
-- `RoomId`/`ParticipantId` types and accessors (`wire.gleam:9-29`).
+- `RoomId`/`ParticipantId` types and accessors (`wire.gleam:10-30`).
 - `max_field_length = 64` and `is_valid_field` (trim, 1-64 char/byte check)
   (`wire.gleam:59,107-111`).
 - `validate_join` (room_id-first error precedence) (`wire.gleam:61-76`,
   including the comment).
 - The `json.UnableToDecode`/error branching shape and `ProtocolError` type
-  (`wire.gleam:33-35`, `wire.gleam:40-53` for `decode_error`).
+  (`wire.gleam:32-36`, `wire.gleam:38-54` for `decode_error`).
 - The json-to-string skeleton behind `encode_server_message`, now
   `encode_message` (`wire.gleam:113-117`).
 
@@ -199,18 +200,19 @@ Still duplicated because they read or update `ConnectionState` (whose
 `ConnectionEvent`/registry types differ per app), left in place by #588:
 
 - `on_init` heartbeat subject + `send_after` scheduling
-  (`websocket.gleam:118-138`, `poker_websocket.gleam:113-136`).
+  (`websocket.gleam:126-146`, `poker_websocket.gleam:113-136`).
 - `mark_active`/`record_message` (`websocket.gleam:237-248`,
   `poker_websocket.gleam:209-220`).
-- `handle_heartbeat_tick` (`websocket.gleam:239-266`,
-  `poker_websocket.gleam:222-249`).
+- `handle_heartbeat_tick` (`websocket.gleam:253-277`,
+  `poker_websocket.gleam:223-250`).
 
 Judgment-deferred, larger-scope duplication:
 
-- `release_room` (`websocket.gleam:1361-1376`,
-  `poker_websocket.gleam:758-776`) and the `with_existing_room`/`with_join_reply`/
-  `with_room_reply` family (`websocket.gleam:1415-1556`,
-  `poker_websocket.gleam:799-889`) — these encode "how to talk to a room
+- `release_room` (`websocket.gleam:1367-1382`,
+  `poker_websocket.gleam:759-777`) and the `with_existing_room`/`with_join_reply`/
+  `with_room_reply` family (`websocket.gleam:1421-1562`,
+  `poker_websocket.gleam:799-895`; poker's counterpart of
+  `with_existing_room` is `with_room`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
   `room.ParticipantId`/room event subject types via `ConnectionState`.
   Generalizing this needs a room-operations interface (dispatch function,
