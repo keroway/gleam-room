@@ -63,14 +63,14 @@ Not responsible for:
 Before upgrading a connection, the transport layer rejects the handshake with
 `403` if the request carries an `Origin` header that does not match its `Host`
 header. This guards against Cross-Site WebSocket Hijacking (CSWSH); see
-ADR/issue #124 and `origin_allowed` in `src/gleamroom/websocket.gleam` and
-`src/gleamroom/poker_websocket.gleam`.
+ADR/issue #124 and `origin_allowed` in `src/gleamroom/ws_guard.gleam`,
+shared by `websocket.gleam` and `poker_websocket.gleam`.
 
 The match compares **hostname only** — `uri.parse(origin).host` never carries
 a scheme or port, so `Origin: http://example.com:4000` is accepted against
 `Host: example.com` regardless of scheme or port (see
 `origin_header_allowed_matching_origin_with_port_is_allowed_test` in
-`test/gleamroom/websocket_test.gleam`). On a host that serves multiple
+`test/gleamroom/ws_guard_test.gleam`). On a host that serves multiple
 origins on different ports or schemes, this does not fully prevent CSWSH from
 another origin sharing the same hostname (#530).
 
@@ -78,8 +78,8 @@ Requests with **no** `Origin` header are allowed through, not rejected.
 Browsers always send `Origin`, but non-browser clients (CLI tools, custom
 clients) often do not, and the MVP has no authentication layer to justify
 distinguishing them — this is an intentional design decision left open in
-#124, fixed by the `origin_header_allowed_missing_origin_is_allowed` test in
-`test/gleamroom/websocket_test.gleam` and `poker_websocket_test.gleam`.
+#124, fixed by the `origin_header_allowed_missing_origin_is_allowed_test` in
+`test/gleamroom/ws_guard_test.gleam`.
 
 This means a deployment behind a reverse proxy must ensure the `Host` header
 the Gleam process sees still matches the browser's `Origin` (for example by
