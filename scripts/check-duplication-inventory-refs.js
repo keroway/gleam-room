@@ -115,11 +115,10 @@ function readLines(relPath) {
 // トップレベルの fn/type/function 定義の [開始行, 終了行](1始まり)を返す。
 // 整形済みコードを前提に、定義行の次に現れる行頭 `}` を終端とみなす。
 function definitionRanges(lines, symbol) {
-  const head = new RegExp(
-    "^(?:pub |export )?(?:opaque |async )?(?:fn|type|function) " +
-      symbol +
-      "\\b"
-  );
+  // 開始と停止で修飾子(pub/export, opaque/async)の扱いを揃える。
+  const modifiers = "^(?:pub |export )?(?:opaque |async )?";
+  const head = new RegExp(modifiers + "(?:fn|type|function) " + symbol + "\\b");
+  const nextDefinition = new RegExp(modifiers + "(?:fn|type|const|function) ");
   const ranges = [];
   lines.forEach((line, i) => {
     if (!head.test(line) || line.endsWith("}")) return;
@@ -129,7 +128,7 @@ function definitionRanges(lines, symbol) {
         return;
       }
       // 本体を持たない定義(型の別名など)は次の定義に当たるので対象外。
-      if (/^(?:pub |export )?(?:fn|type|const|function) /.test(lines[j])) return;
+      if (nextDefinition.test(lines[j])) return;
     }
   });
   return ranges;

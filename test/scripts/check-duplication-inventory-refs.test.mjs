@@ -135,6 +135,13 @@ test("定義全体を含む引用と、定義の内側だけの引用は通る(#
   assert.equal(inside.code, 0, inside.err);
 });
 
+test("型の別名の後の opaque type を別名の本体とみなさない(#891)", () => {
+  const source =
+    "/// Alias の説明\npub type Alias = Int\n\npub opaque type Box {\n  Box\n}\n";
+  const r = run({ "src/a.gleam": source }, "- `Alias` は `a.gleam:1-2`\n");
+  assert.equal(r.code, 0, r.err);
+});
+
 test("カンマ区切りの複数範囲を個別に検証する", () => {
   const r = run(
     { "src/a.gleam": FILE },
