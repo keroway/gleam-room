@@ -145,8 +145,8 @@ longer changes who a person is. The full contract is in
 ### Idle heartbeat timeout
 
 Each connection is closed if no frame arrives *from its own client* within a
-30-second heartbeat window (see `heartbeat_interval_ms` in
-`websocket.gleam`/`poker_websocket.gleam`), so the actual grace is 30–60
+30-second heartbeat window (see `default_heartbeat_interval_ms` in
+`src/gleamroom/ws_guard.gleam`), so the actual grace is 30–60
 seconds. Room broadcasts and successful sends do **not** count as liveness: a
 connection that stops responding is removed in bounded time even while other
 participants stay active (#764; this replaces #581's "broadcast keeps a silent
