@@ -463,21 +463,34 @@ test("退出した司会は再読み込みでは自動で戻らない（#897）"
   }
 });
 
-for (const [label, state] of [
-  ["終了した部屋", asHost({ phase: "finished" })],
-  ["他に参加者がいない部屋", asHost({ participants: [participant("host", "Host", { role: "host" })] })],
-]) {
-  test(`${label}で司会が退出したら、戻れないので復帰情報を消す（#897）`, () => {
-    const client = startClient({ storage: hostSession });
-    try {
-      leave(client, resumeAsHost(client, state));
-      assert.equal(client.storage.get(RESUME_KEY), undefined);
-      assert.doesNotMatch(client.textOf("status"), /司会に戻れます/);
-    } finally {
-      client.dispose();
-    }
-  });
-}
+test("終了した部屋で司会が退出したら、戻れないので復帰情報を消す（#897）", () => {
+  const client = startClient({ storage: hostSession });
+  try {
+    leave(client, resumeAsHost(client, asHost({ phase: "finished" })));
+    assert.equal(client.storage.get(RESUME_KEY), undefined);
+    assert.doesNotMatch(client.textOf("status"), /司会に戻れます/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("参加者一覧が司会だけでも token を残し、部屋が終わっていれば room_gone で消す（#897）", () => {
+  const client = startClient({ storage: hostSession });
+  try {
+    const alone = asHost({ participants: [participant("host", "Host", { role: "host" })] });
+    // 退出と同時に参加した人の通知は届かないことがあるので、一覧では判断しない。
+    leave(client, resumeAsHost(client, alone));
+    assert.equal(JSON.parse(client.storage.get(RESUME_KEY)).host_token, "host-secret");
+
+    client.submitJoin("R", "N");
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    send(next, { type: "error", code: "room_gone", message: "x" });
+    assert.equal(client.storage.get(RESUME_KEY), undefined);
+  } finally {
+    client.dispose();
+  }
+});
 
 test("resume の応答に付いた司会 token を保存し直す（host_assigned を取りこぼした場合）", () => {
   const storage = {

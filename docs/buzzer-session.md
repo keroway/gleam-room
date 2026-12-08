@@ -97,10 +97,10 @@ an invite never receives one. The creator's browser keeps it in
   back.
 - When the host presses 「退出する」, the browser keeps the saved tokens
   (#897): 「参加する」 with the same room and name resumes as host, while a
-  reload does not resume by itself. The tokens are dropped when there is
-  nothing to return to (the session is `Finished`, or no other participant is
-  listed). Joining under another name or another room in that tab overwrites
-  them.
+  reload does not resume by itself. The tokens are dropped when the session
+  is `Finished`. If the room has stopped meanwhile, the resume answers
+  `room_gone` and they are dropped then. Joining under another name or another
+  room in that tab overwrites them.
 - `TransferHost`: the target must be a connected player. Everyone receives
   `host_transferred`; then the new host's connection alone receives
   `host_assigned` with a fresh token, and the old token stops working. The

@@ -1393,10 +1393,11 @@ pub fn index_html() -> String {
   let leaveRequestId = null;
 
   // 司会が退出しても席は残り、席の token で戻れる（#897）。戻れる間は復帰情報を
-  // 残して退出の印を付ける。終了後は戻れず、他に参加者がいなければ部屋が終わる。
+  // 残して退出の印を付ける。終了後は戻れない。部屋が残るかは手元の参加者一覧
+  // では決めない（退出と同時の参加は通知が届かない）。部屋が終わっていれば
+  // resume が room_gone になり、そこで消える。
   function keepHostSeat() {
     if (selfRole !== \"host\" || phase === \"finished\") return false;
-    if (![...participants.keys()].some((id) => id !== selfId)) return false;
     const saved = loadResume();
     if (typeof saved?.host_token !== \"string\") return false;
     saveResume({ ...saved, left: true });
@@ -1519,7 +1520,7 @@ pub fn index_html() -> String {
             finishedExport = null;
             const keep = keepHostSeat();
             endParticipation(
-              keep ? \"退出しました。同じ名前で「参加する」を押すと司会に戻れます\" : \"退出しました\",
+              keep ? \"退出しました。部屋が残っていれば、同じ名前で「参加する」を押すと司会に戻れます\" : \"退出しました\",
               \"disconnected\",
               keep,
             );
@@ -1792,7 +1793,7 @@ pub fn index_html() -> String {
     nameInput.value = savedParticipation.display_name;
     // 自分で退出した司会は、再読み込みでは戻さない。「参加する」で戻る（#897）。
     if (savedParticipation.left) {
-      statusEl.textContent = \"退出しています。同じ名前で「参加する」を押すと司会に戻れます\";
+      statusEl.textContent = \"退出しています。部屋が残っていれば、同じ名前で「参加する」を押すと司会に戻れます\";
       return;
     }
     lastJoin = {
