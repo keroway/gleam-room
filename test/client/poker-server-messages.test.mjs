@@ -766,6 +766,40 @@ test("同名の参加者は参加者一覧と公開結果で同じ番号付き�
   }
 });
 
+test("番号付きラベルと同じ表示名の参加者がいるときは、その番号を飛ばす（#902）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const people = [
+      { participant_id: "p1", display_name: "Alice" },
+      { participant_id: "p2", display_name: "Alice" },
+      { participant_id: "p3", display_name: "Alice (1)" },
+    ];
+    const socket = joinAndConnect(
+      client,
+      people.map((p) => ({ ...p, has_voted: false })),
+    );
+    assert.deepEqual(client.childTextContents("participants"), [
+      "Alice (2)",
+      "Alice (3)",
+      "Alice (1)",
+    ]);
+
+    socket.handlers.message?.({
+      data: JSON.stringify({
+        type: "revealed",
+        votes: people.map((p) => ({ ...p, value: "5" })),
+      }),
+    });
+    assert.deepEqual(client.childTextContents("votes"), [
+      "Alice (2): 5",
+      "Alice (3): 5",
+      "Alice (1): 5",
+    ]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("Revealed中にjoinしたclientは、state.votesから他参加者の確定済み投票値を受け取る（#407）", () => {
   const client = startClient(POKER_MODULE);
   try {

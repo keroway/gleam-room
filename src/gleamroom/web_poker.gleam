@@ -340,20 +340,30 @@ pub fn poker_html() -> String {
 
   // 同名の参加者を区別するラベル（#874）。参加者一覧と公開結果で同じ
   // participant_id に同じ番号を使う（participants の挿入順で採番）。
-  function participantLabel(participantId, displayName) {
-    const sameName = [...participants.values()].filter(
-      (p) => p.display_name === displayName,
-    );
-    if (sameName.length < 2) return displayName;
-    const index = sameName.findIndex((p) => p.participant_id === participantId);
-    return index < 0 ? displayName : `${displayName} (${index + 1})`;
+  // 誰かの表示名と一致する番号は飛ばす（#902）。
+  function participantLabels() {
+    const people = [...participants.values()];
+    const names = new Set(people.map((p) => p.display_name));
+    const labels = new Map();
+    for (const name of names) {
+      const sameName = people.filter((p) => p.display_name === name);
+      if (sameName.length < 2) continue;
+      let number = 0;
+      for (const p of sameName) {
+        do number += 1;
+        while (names.has(`${name} (${number})`));
+        labels.set(p.participant_id, `${name} (${number})`);
+      }
+    }
+    return labels;
   }
 
   function renderParticipants() {
+    const labels = participantLabels();
     participantsEl.replaceChildren(
       ...[...participants.values()].map((p) => {
         const li = document.createElement(\"li\");
-        const label = participantLabel(p.participant_id, p.display_name);
+        const label = labels.get(p.participant_id) ?? p.display_name;
         li.textContent = p.has_voted ? `${label} ✓` : label;
         return li;
       }),
@@ -361,10 +371,11 @@ pub fn poker_html() -> String {
   }
 
   function renderVotes() {
+    const labels = participantLabels();
     votesEl.replaceChildren(
       ...votes.map((v) => {
         const li = document.createElement(\"li\");
-        const label = participantLabel(v.participant_id, v.display_name);
+        const label = labels.get(v.participant_id) ?? v.display_name;
         li.textContent = `${label}: ${v.value ?? \"(no vote)\"}`;
         return li;
       }),
