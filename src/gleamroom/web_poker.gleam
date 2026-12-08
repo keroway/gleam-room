@@ -381,6 +381,14 @@ pub fn poker_html() -> String {
     );
   }
 
+  // room_unavailable は部屋数の上限と一時的な起動失敗の両方で返る。
+  const JOIN_PROBLEMS = {
+    room_full: \"満員のため参加できません\",
+    room_unavailable: \"サーバが混み合っているため部屋に入れません。時間をおいてもう一度お試しください\",
+    invalid_display_name: \"名前は1〜64文字で入力してください\",
+    invalid_room_id: \"部屋コードが正しくありません\",
+  };
+
   function handleServerMessage(message, isDirectReply = false) {
     switch (message.type) {
       case \"state\":
@@ -590,13 +598,12 @@ pub fn poker_html() -> String {
       }
       case \"error\":
         log(`error [${message.code}]: ${message.message}`);
-        // room_full/invalid_room_id/invalid_display_name/room_unavailable は
         // room_full/room_unavailable/room_busy 等の接続レベルのエラーは
         // client_js.gleam の共有処理が扱う。
         if (handleConnectionError(message.code)) {
-          // 満員の理由を Join の横の状態欄に出す（#875）。状態は disconnected のまま。
-          if (message.code === \"room_full\") {
-            statusEl.textContent = \"満員のため参加できません（disconnected）\";
+          // 拒否の理由を Join の横の状態欄に出す（#875, #901）。状態は disconnected のまま。
+          if (Object.hasOwn(JOIN_PROBLEMS, message.code)) {
+            statusEl.textContent = `${JOIN_PROBLEMS[message.code]}（disconnected）`;
           }
           break;
         }
