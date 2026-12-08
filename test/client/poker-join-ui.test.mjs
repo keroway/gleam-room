@@ -136,6 +136,30 @@ test("room_full 拒否では状態欄に満員と分かる文言が出て、再 
   }
 });
 
+// 満員以外の拒否理由も状態欄に出る（#901）。
+for (const [code, reason] of [
+  ["room_unavailable", /混み合っている/],
+  ["invalid_display_name", /名前は/],
+  ["invalid_room_id", /部屋コード/],
+]) {
+  test(`${code} 拒否では状態欄に参加できない理由が出る`, () => {
+    const client = startClient(POKER_MODULE);
+    try {
+      client.submitJoin();
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      socket.handlers.message?.({
+        data: JSON.stringify({ type: "error", code, message: "nope" }),
+      });
+
+      assert.match(client.textOf("status"), reason);
+      assert.equal(client.connectionState(), "disconnected");
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
 // 拒否後に再joinが成立した後、旧ソケットの遅延closeが現行接続を壊す問題の回帰テスト（#645）。
 test("拒否→再join成立後に旧ソケットのcloseが遅延発火しても現行接続は維持される", () => {
   const client = startClient(POKER_MODULE);
