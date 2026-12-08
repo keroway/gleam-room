@@ -1092,6 +1092,12 @@ pub fn index_html() -> String {
     // 移譲で司会になったときの host_assigned、司会本人の resume の応答
     // （#768）で届く。resume の応答で毎回受け取り直すので、host_assigned を
     // 取りこぼしても次の再接続で司会 token が手元に戻る。
+    // 退出した司会が戻れたら印を外し、以後の再読み込みは自動で戻る（#897）。
+    const returning = loadResume();
+    if (!displayMode && typeof message.resume_token !== \"string\" && returning?.left) {
+      const { left: _left, ...rest } = returning;
+      saveResume(rest);
+    }
     if (typeof message.resume_token !== \"string\" && typeof message.host_token === \"string\") {
       rememberHostToken(message.host_token);
     }
@@ -1386,10 +1392,21 @@ pub fn index_html() -> String {
   let leavingSocket = null;
   let leaveRequestId = null;
 
-  function endParticipation(statusText, state) {
+  // 司会が退出しても席は残り、席の token で戻れる（#897）。戻れる間は復帰情報を
+  // 残して退出の印を付ける。終了後は戻れず、他に参加者がいなければ部屋が終わる。
+  function keepHostSeat() {
+    if (selfRole !== \"host\" || phase === \"finished\") return false;
+    if (![...participants.keys()].some((id) => id !== selfId)) return false;
+    const saved = loadResume();
+    if (typeof saved?.host_token !== \"string\") return false;
+    saveResume({ ...saved, left: true });
+    return true;
+  }
+
+  function endParticipation(statusText, state, keepSaved = false) {
     leavingSocket = null;
     leaveRequestId = null;
-    if (!displayMode) {
+    if (!displayMode && !keepSaved) {
       const saved = loadResume();
       // 同じ部屋でも別名での新規 join が拒否されただけなら、元の名前の参加情報は残す（#805）。
       if (
@@ -1500,7 +1517,12 @@ pub fn index_html() -> String {
           if (message.request_id === leaveRequestId) {
             // 自分で退出したら、終了結果も画面に残さない。
             finishedExport = null;
-            endParticipation(\"退出しました\", \"disconnected\");
+            const keep = keepHostSeat();
+            endParticipation(
+              keep ? \"退出しました。同じ名前で「参加する」を押すと司会に戻れます\" : \"退出しました\",
+              \"disconnected\",
+              keep,
+            );
             log(\"left the room\");
           }
           break;
@@ -1768,6 +1790,11 @@ pub fn index_html() -> String {
   ) {
     roomInput.value = savedParticipation.room_id;
     nameInput.value = savedParticipation.display_name;
+    // 自分で退出した司会は、再読み込みでは戻さない。「参加する」で戻る（#897）。
+    if (savedParticipation.left) {
+      statusEl.textContent = \"退出しています。同じ名前で「参加する」を押すと司会に戻れます\";
+      return;
+    }
     lastJoin = {
       roomId: savedParticipation.room_id,
       displayName: savedParticipation.display_name,
