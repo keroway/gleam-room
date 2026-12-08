@@ -138,16 +138,11 @@ pub fn ws_roundtrip_join_buzz_reset_test() {
   tcp_close(host)
 }
 
-/// room actor が join 後に死ぬと、接続は再 join できるようになる（#100）。
-///
-/// 以前は `state.room` を死んだ handle に固定したまま更新せず、以後の
-/// buzz/reset は `room_unavailable` を返し続け、再 join も
-/// `already_joined` で拒否され続けて接続が永久にスタックしていた。
-/// 修正後は `room.dispatch` の失敗時に `state.room` を `None` へ戻すため、
-/// 同じ接続から再 join できる。エラーコードは #570 で `room_unavailable` から
-/// 専用の `room_busy` へ変更された。終了した部屋のコードは作り直さないので
-/// （#767）、再 join は `already_joined` ではなく `room_not_found` になる。
-pub fn ws_rejoins_after_room_actor_dies_test() {
+/// room actor が死ぬと、参加者と会場表示の接続は何も送らなくても閉じられる
+/// （#898）。開いたままだと画面は「接続中」で古い状態を出し続ける。終了した
+/// 部屋のコードは作り直さないので（#767）、再接続した join は
+/// `room_not_found` になる。
+pub fn ws_closes_when_the_room_actor_dies_test() {
   let assert Ok(registry_started) = registry.start()
   let registry_subject = registry_started.data
   let assert Ok(poker_registry_started) = poker_registry.start()
@@ -158,19 +153,19 @@ pub fn ws_rejoins_after_room_actor_dies_test() {
     )
   let #(socket, buffer) = handshake(port, 50)
 
-  let #(room_code, buffer) = create_and_drain(socket, buffer, "Alice")
+  let #(room_code, _buffer) = create_and_drain(socket, buffer, "Alice")
+  let #(display, display_buffer) = handshake(port, 50)
+  send_client_message(display, watch_message(room_code))
+  let #(watching, _) = recv_text_message(display, display_buffer)
+  assert string.contains(watching, "\"type\":\"state\"")
 
   let assert Ok(room_subject) =
     registry.find(registry_subject, registry.room_id(room_code))
   let assert Ok(room_pid) = process.subject_owner(room_subject)
   process.kill(room_pid)
-  // room actor の死が registry/接続双方に伝播するのを待つ。
-  process.sleep(50)
 
-  send_client_message(socket, buzz_message(1))
-  let #(buzz_reply, buffer) = recv_text_message(socket, buffer)
-  assert string.contains(buzz_reply, "\"type\":\"error\"")
-  assert string.contains(buzz_reply, "\"code\":\"room_busy\"")
+  assert_server_closes(socket)
+  assert_server_closes(display)
 
   // registry が終了通知を処理する前に join すると、死んだ subject を引いて
   // `room_unavailable` になりうる。登録が消えるのを待ってから送る。
@@ -181,12 +176,51 @@ pub fn ws_rejoins_after_room_actor_dies_test() {
     },
     "終了した部屋の登録が消える",
   )
-  send_client_message(socket, join_message(room_code, "Alice"))
-  let #(rejoin_reply, _buffer) = recv_text_message(socket, buffer)
+  let #(again, again_buffer) = handshake(port, 50)
+  send_client_message(again, join_message(room_code, "Alice"))
+  let #(rejoin_reply, _) = recv_text_message(again, again_buffer)
   assert string.contains(rejoin_reply, "\"code\":\"room_not_found\"")
-  assert !string.contains(rejoin_reply, "already_joined")
 
   tcp_close(socket)
+  tcp_close(display)
+  tcp_close(again)
+}
+
+/// 全員が退出して room が通常終了した場合も、残った会場表示の接続は閉じられる
+/// （#898）。
+pub fn ws_display_is_closed_when_the_last_participant_leaves_test() {
+  let port = start_buzzer_server()
+  let #(host, host_buffer) = handshake(port, 50)
+  let #(room_code, _) = create_and_drain(host, host_buffer, "Host")
+  let #(display, display_buffer) = handshake(port, 50)
+  send_client_message(display, watch_message(room_code))
+  let #(watching, _) = recv_text_message(display, display_buffer)
+  assert string.contains(watching, "\"type\":\"state\"")
+
+  send_client_message(host, json.object([#("type", json.string("leave"))]))
+
+  assert_server_closes(display)
+  tcp_close(host)
+  tcp_close(display)
+}
+
+fn watch_message(room_id: String) -> json.Json {
+  json.object([
+    #("type", json.string("watch")),
+    #("v", json.int(2)),
+    #("room_id", json.string(room_id)),
+  ])
+}
+
+/// 残りのフレームを読み捨て、サーバが TCP 接続を閉じることを確かめる。
+fn assert_server_closes(socket: TcpSocket) -> Nil {
+  case tcp_recv(socket, 2000) {
+    Ok(_) -> assert_server_closes(socket)
+    Error(reason) -> {
+      assert reason == "closed"
+      Nil
+    }
+  }
 }
 
 /// 部屋を作れない（MAX_ROOMS 到達で `registry.create` が `CapacityReached`）
@@ -240,7 +274,7 @@ pub fn ws_keeps_connection_after_room_lookup_failed_test() {
 /// `process.kill` で room actor を殺すと `ActorDown`（#100 と同じ経路だが
 /// 相手が死んでいる）になり、その room actor自体が居なくなるので後段の
 /// `SessionDown` を発火させる相手がいなくなる
-/// （`ws_rejoins_after_room_actor_dies_test` はその経路）。ここでは
+/// （`ws_closes_when_the_room_actor_dies_test` はその経路）。ここでは
 /// `erlang:suspend_process/1` で room actor のスケジューリングだけを止め、
 /// **生きたまま**応答不能にする —— `ReplyTimedOut` が実際に起こる状況
 /// （GC やメッセージ滞留で詰まっているだけで死んではいない）により近い。

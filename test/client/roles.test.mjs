@@ -515,6 +515,25 @@ test("会場表示は切れても入力欄を出さず、自動で見直す", ()
   }
 });
 
+test("終了した部屋の会場表示は、接続が閉じても最終結果を残して再接続しない", () => {
+  const client = startClient({ pathname: "/r/K7M2QX/display" });
+  try {
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    send(socket, buzzerState({ selfId: null, selfRole: "display", phase: "finished", participants: people }));
+    const before = client.textOf("phase");
+    socket.handlers.close?.();
+    client.runTimers();
+    assert.equal(client.sockets.length, 1, "再接続して結果を失う");
+    assert.equal(client.textOf("phase"), before);
+    assert.equal(client.node("results").hidden, false);
+    assert.match(client.textOf("status"), /最終結果/);
+    assert.equal(client.connectionState(), "disconnected");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("会場表示は自動再接続を使い切ると再試行を案内し、再試行で watch から復旧する", () => {
   const client = startClient({ pathname: "/r/K7M2QX/display" });
   try {

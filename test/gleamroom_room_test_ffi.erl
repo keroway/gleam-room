@@ -2,7 +2,7 @@
 %% room actor unresponsive **without killing it**, simulating the "stuck but
 %% alive" case that `room.dispatch`'s 1000ms timeout (see call.gleam) is
 %% meant to survive. `process.kill` (already used by
-%% `ws_rejoins_after_room_actor_dies_test`) instead terminates the actor, so
+%% `ws_closes_when_the_room_actor_dies_test`) instead terminates the actor, so
 %% there would be nothing left alive to later detect the connection's death
 %% via `SessionDown` — the exact cleanup path #532 needs covered.
 %%
