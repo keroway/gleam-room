@@ -55,6 +55,8 @@ type ConnectionState {
 /// `websocket.gleam`'s `ConnectionEvent` と同じ理由。
 pub type ConnectionEvent {
   RoomBroadcast(poker.PokerEvent)
+  // `websocket.gleam`'s `RoomStopped` と同じ理由（#898）。
+  RoomStopped
   HeartbeatTick
 }
 
@@ -200,6 +202,22 @@ fn handle_message(
       // 分岐と同じ理由）。生存の根拠はこの接続自身からのフレームのみ。
       mist.continue(state)
     }
+    // `websocket.gleam`'s 同名の分岐と同じ理由（#898）。閉じればクライアントが
+    // 再接続し、同じコードの新しい room に join し直す。
+    mist.Custom(RoomStopped) ->
+      case state.room {
+        Some(handle) -> {
+          logging.log(
+            logging.Info,
+            "poker websocket closed because the room stopped: "
+              <> connection_tag()
+              <> ", room="
+              <> poker_registry.room_id_to_string(handle.room_id),
+          )
+          mist.stop()
+        }
+        None -> mist.continue(state)
+      }
     mist.Custom(HeartbeatTick) -> handle_heartbeat_tick(state)
     mist.Closed -> mist.stop()
     mist.Shutdown -> mist.stop()
@@ -525,6 +543,16 @@ fn handle_join(
             process.new_selector()
             |> process.select(state.heartbeat_subject)
             |> process.select_map(session, RoomBroadcast)
+          // `websocket.gleam`'s `attached` と同じ理由（#898）。
+          let selector = case process.subject_owner(room_subject) {
+            Ok(pid) ->
+              process.select_specific_monitor(
+                selector,
+                process.monitor(pid),
+                fn(_) { RoomStopped },
+              )
+            Error(Nil) -> selector
+          }
           mist.continue(next_state) |> mist.with_selector(selector)
         }
         poker.JoinRejected(_, reason) -> {

@@ -426,6 +426,16 @@ pub fn index_html() -> String {
     displayRetryButton.hidden = false;
   }
 
+  // 全員が退出すると部屋は終わり、会場表示の接続は閉じられる（#898）。終了後の
+  // 結果はもう変わらないので、再接続で「見つかりません」に置き換えず残す。
+  function keepViewOnClose() {
+    if (!displayMode || phase !== \"finished\") return false;
+    lastJoin = null;
+    statusEl.textContent = \"接続を終了しました。最終結果を表示しています\";
+    statusEl.dataset.state = \"disconnected\";
+    return true;
+  }
+
   // 招待 URL を参加者に見せる（#767）。載せるのは部屋コードだけで、
   // resume token や司会 token は載せない。
   function inviteUrl(roomId) {

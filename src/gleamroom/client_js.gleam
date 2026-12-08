@@ -19,7 +19,9 @@
 ///
 /// and may call `handleConnectionError(code)` from its `error` case.
 /// It may also declare `function handleReconnectGiveUp()`, called when the
-/// automatic reconnect attempts are used up (`lastJoin` is still set).
+/// automatic reconnect attempts are used up (`lastJoin` is still set), and
+/// `function keepViewOnClose()`, called when the current socket closes; return
+/// true to leave the room view as it is and not reconnect (#898).
 /// The test extractor (`test/client/extract.mjs`) resolves the same
 /// concatenation, so the client JS tests exercise the spliced result.
 pub const shared =
@@ -245,10 +247,11 @@ pub const shared =
       if (!isCurrent()) return;
       clearJoinTimer();
       stopPing();
-      setConnected(false);
-      resetRoomView();
       socket = null;
       log(\"disconnected\");
+      if (typeof keepViewOnClose === \"function\" && keepViewOnClose()) return;
+      setConnected(false);
+      resetRoomView();
       scheduleReconnect();
     });
 

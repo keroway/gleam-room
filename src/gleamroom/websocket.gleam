@@ -62,6 +62,8 @@ type ConnectionState {
 /// tick を同じ selector に載せるための wrapper（#35）。
 pub type ConnectionEvent {
   RoomBroadcast(room.RoomEvent)
+  // 参加・視聴している room のプロセスが終了した（#898）。
+  RoomStopped
   HeartbeatTick
 }
 
@@ -228,6 +230,23 @@ fn handle_message(
       // 生存の根拠はこの接続自身からのフレーム（keepalive ping を含む）のみ。
       mist.continue(state)
     }
+    mist.Custom(RoomStopped) ->
+      case state.room {
+        // 残すと画面は「接続中」のまま古い状態を出し続ける（#898）。閉じれば
+        // クライアントが再接続し、`room_gone` / `room_not_found` を受け取る。
+        Some(handle) -> {
+          logging.log(
+            logging.Info,
+            "websocket closed because the room stopped: "
+              <> connection_tag()
+              <> ", room="
+              <> registry.room_id_to_string(handle.room_id),
+          )
+          mist.stop()
+        }
+        // `room_busy` で参加を手放した後。この接続はもう room のものではない。
+        None -> mist.continue(state)
+      }
     mist.Custom(HeartbeatTick) -> handle_heartbeat_tick(state)
     mist.Closed -> mist.stop()
     mist.Shutdown -> mist.stop()
@@ -786,6 +805,15 @@ fn attached(
     process.new_selector()
     |> process.select(state.heartbeat_subject)
     |> process.select_map(session, RoomBroadcast)
+  // room の終了を監視する（#898、ADR 0007: 観測は monitor）。既に終了して
+  // いても monitor は直ちに通知するので、join 直後の終了も取りこぼさない。
+  let selector = case process.subject_owner(room_subject) {
+    Ok(pid) ->
+      process.select_specific_monitor(selector, process.monitor(pid), fn(_) {
+        RoomStopped
+      })
+    Error(Nil) -> selector
+  }
   mist.continue(next_state) |> mist.with_selector(selector)
 }
 

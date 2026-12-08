@@ -221,11 +221,10 @@ pub fn poker_ws_join_during_revealed_receives_votes_test() {
   tcp_close(bob_socket)
 }
 
-/// poker room actor が join 後に死ぬと、接続は再 join できるようになる
-/// （`websocket_integration_test.gleam`'s `ws_rejoins_after_room_actor_dies_test`
-/// と同じ理由、#100）。エラーコードは #570 で `room_unavailable` から専用の
-/// `room_busy` へ変更された。
-pub fn poker_ws_rejoins_after_room_actor_dies_test() {
+/// poker room actor が死ぬと、接続は何も送らなくても閉じられる
+/// （`websocket_integration_test.gleam`'s `ws_closes_when_the_room_actor_dies_test`
+/// と同じ理由、#898）。再接続した join は同じコードの新しい room に入る。
+pub fn poker_ws_closes_when_the_room_actor_dies_test() {
   let assert Ok(registry_started) = registry.start()
   let assert Ok(poker_registry_started) = poker_registry.start()
   let poker_registry_subject = poker_registry_started.data
@@ -244,7 +243,7 @@ pub fn poker_ws_rejoins_after_room_actor_dies_test() {
       #("display_name", json.string("Alice")),
     ]),
   )
-  let #(join_reply, buffer) = recv_text_message(socket, buffer)
+  let #(join_reply, _) = recv_text_message(socket, buffer)
   assert string.contains(join_reply, "\"type\":\"state\"")
 
   let assert Ok(room_subject) =
@@ -254,30 +253,45 @@ pub fn poker_ws_rejoins_after_room_actor_dies_test() {
     )
   let assert Ok(room_pid) = process.subject_owner(room_subject)
   process.kill(room_pid)
-  // room actor の死が registry/接続双方に伝播するのを待つ。
-  process.sleep(50)
 
-  send_client_message(
-    socket,
-    json.object([#("type", json.string("vote")), #("value", json.string("5"))]),
+  assert_server_closes(socket)
+
+  // registry が終了通知を処理する前の join は死んだ subject を引くので待つ。
+  wait.until(
+    fn() {
+      poker_registry.lookup(
+        poker_registry_subject,
+        poker_registry.room_id("ROOM1"),
+      )
+      != Ok(room_subject)
+    },
+    "終了した部屋の登録が消える",
   )
-  let #(vote_reply, buffer) = recv_text_message(socket, buffer)
-  assert string.contains(vote_reply, "\"type\":\"error\"")
-  assert string.contains(vote_reply, "\"code\":\"room_busy\"")
-
+  let #(again, again_buffer) = handshake(port, 50)
   send_client_message(
-    socket,
+    again,
     json.object([
       #("type", json.string("join")),
       #("room_id", json.string("ROOM1")),
       #("display_name", json.string("Alice")),
     ]),
   )
-  let #(rejoin_reply, _buffer) = recv_text_message(socket, buffer)
+  let #(rejoin_reply, _) = recv_text_message(again, again_buffer)
   assert string.contains(rejoin_reply, "\"type\":\"state\"")
-  assert !string.contains(rejoin_reply, "already_joined")
 
   tcp_close(socket)
+  tcp_close(again)
+}
+
+/// 残りのフレームを読み捨て、サーバが TCP 接続を閉じることを確かめる。
+fn assert_server_closes(socket: TcpSocket) -> Nil {
+  case tcp_recv(socket, 2000) {
+    Ok(_) -> assert_server_closes(socket)
+    Error(reason) -> {
+      assert reason == "closed"
+      Nil
+    }
+  }
 }
 
 /// poker room を引けない（MAX_ROOMS 到達）join は `room_unavailable` を返すが
@@ -339,7 +353,7 @@ pub fn poker_ws_keeps_connection_after_room_lookup_failed_test() {
 /// `ws_cleans_up_via_session_down_after_reply_timeout_test` と同じ理由、
 /// #532）。
 ///
-/// `process.kill` で room actor を殺す `poker_ws_rejoins_after_room_actor_dies_test`
+/// `process.kill` で room actor を殺す `poker_ws_closes_when_the_room_actor_dies_test`
 /// とは異なり、`erlang:suspend_process/1` で room actor を**生きたまま**
 /// 応答不能にする —— 殺してしまうと後段の `SessionDown` を発火させる相手が
 /// いなくなるため。

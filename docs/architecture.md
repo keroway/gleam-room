@@ -217,6 +217,8 @@ Active room processes are not supervised children of the registry. The registry 
 
 The link is bidirectional and only the registry traps exits, so the reverse also holds: a registry crash kills every room actor it started, not just its own bookkeeping. `OneForOne` (above) keeps a registry crash from force-closing unrelated WebSocket *connections*, but it does not protect room *state* — every active room's participants/votes/buzzes are lost (see ADR 0008's "Known limitation", #561). Planning Poker clients reconnect into brand-new, empty rooms under the same code. Buzzer rooms are not recreated: after a registry crash, `resume` answers `room_gone` and `join` answers `room_not_found`, so the host has to create a new room and share the new invite (#767).
 
+Each connection process monitors the room it joined or watches and closes its WebSocket when that room stops, whether it crashed or ended normally (#898). The browser's automatic reconnect is what delivers `room_gone` / `room_not_found`. The one exception on the client side is a venue display showing a `finished` session: it keeps the final results and does not reconnect.
+
 Exact supervision mechanics should follow the capabilities and idioms of the selected Gleam/OTP packages rather than forcing an abstraction before implementation.
 
 Rooms are ephemeral in the MVP. If a room process terminates and no persistence layer exists, its state is lost by design.
