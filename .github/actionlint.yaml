@@ -1,0 +1,6 @@
+# 共有 workflow-lint が使う actionlint 1.7.12 は ubuntu-26.04 を既知の
+# GitHub-hosted runner label として持たないため、ここで追加する (#906)。
+# 共有側の actionlint がこの label を認識するようになったら削除できる。
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
