@@ -40,6 +40,9 @@ fn suspend_process(pid: process.Pid) -> Nil
 @external(erlang, "gleamroom_room_test_ffi", "resume")
 fn resume_process(pid: process.Pid) -> Nil
 
+@external(erlang, "gleamroom_room_test_ffi", "message_queue_len")
+fn message_queue_len(pid: process.Pid) -> Int
+
 pub fn poker_ws_correlates_private_vote_replies_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
@@ -164,6 +167,56 @@ pub fn poker_ws_roundtrip_join_vote_reveal_reset_test() {
   assert reset_echo == reset_reply
 
   tcp_close(socket)
+}
+
+/// room が他参加者の Reset、自分の Reveal の順に処理した場合、発行者へは
+/// `round_reset` が直接応答の `revealed` より先に届き、最後が公開状態で終わる
+/// （#908）。room を止めて2つのコマンドを順にメールボックスへ積み、処理順を
+/// 固定する。
+pub fn poker_ws_reveal_after_other_reset_ends_revealed_test() {
+  let assert Ok(registry_started) = registry.start()
+  let assert Ok(poker_registry_started) = poker_registry.start()
+  let poker_registry_subject = poker_registry_started.data
+  let assert Ok(#(port, _)) =
+    gleamroom.start_web_only_on_ephemeral_port(
+      registry_started.data,
+      poker_registry_subject,
+    )
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let _bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(_bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+
+  let assert Ok(room_subject) =
+    poker_registry.lookup(
+      poker_registry_subject,
+      poker_registry.room_id("HEARTBEAT"),
+    )
+  let assert Ok(room_pid) = process.subject_owner(room_subject)
+  suspend_process(room_pid)
+
+  send_client_message(bob, json.object([#("type", json.string("reset"))]))
+  wait.until(
+    fn() { message_queue_len(room_pid) == 1 },
+    "Bob の reset が room に届く",
+  )
+  send_client_message(alice, json.object([#("type", json.string("reveal"))]))
+  wait.until(
+    fn() { message_queue_len(room_pid) == 2 },
+    "Alice の reveal が room に届く",
+  )
+  resume_process(room_pid)
+
+  let #(first, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert first == "{\"type\":\"round_reset\"}"
+  let #(reply, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert string.contains(reply, "\"type\":\"revealed\"")
+  let #(echoed, _) = recv_text_message(alice, alice_buffer)
+  assert echoed == reply
+
+  tcp_close(alice)
+  tcp_close(bob)
 }
 
 /// `docs/planning-poker.md` の Reconnect 節が約束するとおり、Revealed 中に

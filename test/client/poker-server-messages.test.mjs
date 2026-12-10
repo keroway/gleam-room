@@ -515,6 +515,28 @@ test("同じ revealed / round_reset が連続配信されても2回目はログ�
   }
 });
 
+test("他参加者の round_reset の後に自分の reveal の応答と自己エコーが届くと、公開状態で終わる（#908）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: true },
+    ]);
+    client.click("reveal");
+    const revealedMessage = JSON.stringify({
+      type: "revealed",
+      votes: [{ participant_id: "p1", display_name: "Alice", value: null }],
+    });
+    socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset" }) });
+    socket.handlers.message?.({ data: revealedMessage });
+    socket.handlers.message?.({ data: revealedMessage });
+
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: (no vote)"]);
+    assert.equal(client.isDisabled("card-5"), true, "公開状態なのにカードが押せる");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("重複 round_reset の間に送った投票は、成功応答までカード選択が維持される（#677）", () => {
   const client = startClient(POKER_MODULE);
   try {
