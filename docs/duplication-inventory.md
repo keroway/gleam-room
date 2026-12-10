@@ -95,25 +95,25 @@ layer in 1.1.
 Duplicated infrastructure (not domain state machine):
 
 - The `select_monitors`-based `SessionDown` wiring in `start` (the buzzer's
-  is in `start_room`) (`room.gleam:1161-1205`, `poker.gleam:315-340`).
+  is in `start_room`) (`room.gleam:1161-1205`, `poker.gleam:325-350`).
 - Monitor bookkeeping. Poker keeps `sessions: Dict(process.Pid, List(#(String,
-  process.Monitor)))` with `update_sessions` (`poker.gleam:431-484`). **Since
+  process.Monitor)))` with `update_sessions` (`poker.gleam:454-508`). **Since
   #766 the buzzer diverged**: it keeps one monitor per participant
   `Attachment`, set and released by `attach`/`release_attachment`
   (`room.gleam:1642-1673`), because a participant can now outlive and change
   its connection.
-- Broadcasting: Poker's `broadcast_all` (`poker.gleam:487-494`) vs the
+- Broadcasting: Poker's `broadcast_all` (`poker.gleam:511-518`) vs the
   buzzer's `broadcast_to_attached` (`room.gleam:1871-1888`), which skips
   participants within the resume grace (#766).
-- `SessionDown` handler (`room.gleam:1343-1375`, `poker.gleam:368-414`) and
-  `ShutdownIfEmpty` handler (`room.gleam:1376-1388`, `poker.gleam:415-426`).
+- `SessionDown` handler (`room.gleam:1343-1375`, `poker.gleam:373-419`) and
+  `ShutdownIfEmpty` handler (`room.gleam:1376-1388`, `poker.gleam:420-431`).
   The buzzer's `SessionDown` now marks the participant disconnected and
   starts a grace timer instead of removing them (#766).
 - Public `dispatch`/`shutdown_if_empty` API delegating through
-  `call.try_call` (`room.gleam:1898-2017`, `poker.gleam:554-601`).
+  `call.try_call` (`room.gleam:1898-2017`, `poker.gleam:582-645`).
 - `apply_join` validation shape: same `max_display_name_length = 64` /
   `max_participants = 64` constants and the same three-way branch
-  (`room.gleam:688-751`, `poker.gleam:138-174`); `is_valid_display_name` is
+  (`room.gleam:688-751`, `poker.gleam:142-178`); `is_valid_display_name` is
   identical.
 
 Why this is deferred rather than classified "抽出すべき": generalizing it
@@ -209,9 +209,9 @@ Still duplicated because they read or update `ConnectionState` (whose
 Judgment-deferred, larger-scope duplication:
 
 - `release_room` (`websocket.gleam:1395-1410`,
-  `poker_websocket.gleam:787-805`) and the `with_existing_room`/`with_join_reply`/
+  `poker_websocket.gleam:822-840`) and the `with_existing_room`/`with_join_reply`/
   `with_room_reply` family (`websocket.gleam:1449-1590`,
-  `poker_websocket.gleam:827-923`; poker's counterpart of
+  `poker_websocket.gleam:862-958`; poker's counterpart of
   `with_existing_room` is `with_room`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
   `room.ParticipantId`/room event subject types via `ConnectionState`.

@@ -167,6 +167,11 @@ an `error` result when rejected). The sender's room broadcast stays a bare
 drops that many broadcasts, so rapid or rejected resets cannot swallow another
 participant's reset (#681).
 
+For `vote`, `reveal`, and `reset`, every broadcast the room produced before
+handling the command reaches the sender before its direct reply, and the
+sender's own broadcast follows the reply (#908). So a `reveal` that the room
+processed after someone else's `reset` ends on the revealed screen.
+
 The browser settles only the matching pending vote. Selection reflects the
 newest pending vote newer than the last accepted vote, or that accepted vote
 when none remains. Duplicate/unknown replies and replies from before a

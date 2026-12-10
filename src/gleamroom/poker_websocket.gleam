@@ -577,7 +577,8 @@ fn handle_join(
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
         | poker.RoundRevealed(_)
-        | poker.RoundReset -> mist.continue(state)
+        | poker.RoundReset
+        | poker.ReplyBoundary -> mist.continue(state)
       }
     }
   }
@@ -620,13 +621,14 @@ fn handle_vote(
       use event <- with_room_reply(
         state,
         connection,
-        poker.dispatch(
+        poker.dispatch_with_boundary(
           handle.subject,
           poker.Vote(handle.participant_id, to_domain_card(wire_card)),
           handle.session,
         ),
         request_id,
       )
+      flush_queued_broadcasts(connection, handle)
       case event {
         poker.VoteRegistered(id) -> {
           logging.log(
@@ -670,9 +672,30 @@ fn handle_vote(
         | poker.ParticipantLeft(_)
         | poker.LeaveRejected(_, _)
         | poker.RoundRevealed(_)
-        | poker.RoundReset -> Nil
+        | poker.RoundReset
+        | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
+    }
+  }
+}
+
+/// 直接応答より前に room が処理した配信を、先にブラウザへ流す（#908）。
+/// 早押しの `websocket.gleam`'s 同名関数（#765）と違い、`ReplyBoundary` で
+/// 止める。区切りより後の自己エコーは直接応答の後に届く必要がある
+/// （クライアントはその順序で自己エコーを数える）。
+fn flush_queued_broadcasts(
+  connection: WebsocketConnection,
+  handle: RoomHandle,
+) -> Nil {
+  case process.receive(handle.session, 0) {
+    Ok(poker.ReplyBoundary) | Error(Nil) -> Nil
+    Ok(event) -> {
+      case room_event_to_server_message(event) {
+        Some(message) -> send_server_message(connection, message)
+        None -> Nil
+      }
+      flush_queued_broadcasts(connection, handle)
     }
   }
 }
@@ -690,9 +713,14 @@ fn handle_reveal(
       use event <- with_room_reply(
         state,
         connection,
-        poker.dispatch(handle.subject, poker.Reveal, handle.session),
+        poker.dispatch_with_boundary(
+          handle.subject,
+          poker.Reveal,
+          handle.session,
+        ),
         None,
       )
+      flush_queued_broadcasts(connection, handle)
       case event {
         poker.RoundRevealed(votes) -> {
           logging.log(
@@ -715,7 +743,8 @@ fn handle_reveal(
         | poker.LeaveRejected(_, _)
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
-        | poker.RoundReset -> Nil
+        | poker.RoundReset
+        | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
     }
@@ -746,9 +775,14 @@ fn handle_reset(
       use event <- with_room_reply(
         state,
         connection,
-        poker.dispatch(handle.subject, poker.ResetRound, handle.session),
+        poker.dispatch_with_boundary(
+          handle.subject,
+          poker.ResetRound,
+          handle.session,
+        ),
         request_id,
       )
+      flush_queued_broadcasts(connection, handle)
       case event {
         poker.RoundReset -> {
           logging.log(
@@ -776,7 +810,8 @@ fn handle_reset(
         | poker.LeaveRejected(_, _)
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
-        | poker.RoundRevealed(_) -> Nil
+        | poker.RoundRevealed(_)
+        | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
     }
@@ -986,6 +1021,7 @@ pub fn room_event_to_server_message(
     poker.JoinRejected(_, _) -> None
     poker.LeaveRejected(_, _) -> None
     poker.VoteRejected(_, _) -> None
+    poker.ReplyBoundary -> None
   }
 }
 

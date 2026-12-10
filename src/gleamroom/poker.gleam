@@ -113,6 +113,10 @@ pub type PokerEvent {
   /// matches the wire protocol's `revealed` message type.
   RoundRevealed(votes: List(RevealedVote))
   RoundReset
+  /// 状態変化ではなく、接続プロセス向けの区切り（#908）。`dispatch_with_boundary`
+  /// の発行者にだけ、直接応答の直前に送る。これより先に届いている配信は、
+  /// そのコマンドより前に room が処理したもの。
+  ReplyBoundary
 }
 
 /// Pure state transition: given the current state and a command, returns the
@@ -276,6 +280,12 @@ pub type Message {
     session: Subject(PokerEvent),
     reply_to: Subject(PokerEvent),
   )
+  /// `Dispatch` と同じだが、応答の直前に `session` へ `ReplyBoundary` を送る（#908）。
+  DispatchWithBoundary(
+    command: PokerCommand,
+    session: Subject(PokerEvent),
+    reply_to: Subject(PokerEvent),
+  )
   GetState(reply_to: Subject(PokerState))
   /// `GetState` の軽量版。`room.gleam`'s `GetSnapshot` と同じ理由（#497）:
   /// 生存確認だけが目的の呼び出しに対して、votes dict まで含む `PokerState`
@@ -344,18 +354,13 @@ fn handle_message(
   message: Message,
 ) -> actor.Next(ActorState, Message) {
   case message {
-    Dispatch(command, session, reply_to) -> {
-      let #(next_poker, event) = apply_command(state.poker, command)
-      let next_subscribers =
-        update_subscribers(state.subscribers, event, session)
-      let next_sessions = update_sessions(state.sessions, event, session)
-      process.send(reply_to, event)
-      broadcast(next_subscribers, except: session, event: event)
-      actor.continue(ActorState(
-        poker: next_poker,
-        subscribers: next_subscribers,
-        sessions: next_sessions,
-      ))
+    Dispatch(command, session, reply_to) ->
+      handle_dispatch(state, command, session, reply_to)
+    DispatchWithBoundary(command, session, reply_to) -> {
+      // 応答と自己エコーより前に送るのが要点。同じ送信元からの順序は保たれる
+      // ので、接続は応答を受けた時点で区切りまでを確実に読める。
+      process.send(session, ReplyBoundary)
+      handle_dispatch(state, command, session, reply_to)
     }
     GetState(reply_to) -> {
       process.send(reply_to, state.poker)
@@ -426,6 +431,24 @@ fn handle_message(
   }
 }
 
+fn handle_dispatch(
+  state: ActorState,
+  command: PokerCommand,
+  session: Subject(PokerEvent),
+  reply_to: Subject(PokerEvent),
+) -> actor.Next(ActorState, Message) {
+  let #(next_poker, event) = apply_command(state.poker, command)
+  let next_subscribers = update_subscribers(state.subscribers, event, session)
+  let next_sessions = update_sessions(state.sessions, event, session)
+  process.send(reply_to, event)
+  broadcast(next_subscribers, except: session, event: event)
+  actor.continue(ActorState(
+    poker: next_poker,
+    subscribers: next_subscribers,
+    sessions: next_sessions,
+  ))
+}
+
 /// 参加時に接続プロセスを監視対象へ入れ、離脱時に外す（`room.gleam`'s
 /// `update_sessions` と同じ理由、#56 / #69）。
 fn update_sessions(
@@ -479,7 +502,8 @@ fn update_sessions(
     | VoteRegistered(_)
     | VoteRejected(_, _)
     | RoundRevealed(_)
-    | RoundReset -> sessions
+    | RoundReset
+    | ReplyBoundary -> sessions
   }
 }
 
@@ -512,7 +536,8 @@ fn update_subscribers(
     | VoteRegistered(_)
     | VoteRejected(_, _)
     | RoundRevealed(_)
-    | RoundReset -> subscribers
+    | RoundReset
+    | ReplyBoundary -> subscribers
   }
 }
 
@@ -544,7 +569,10 @@ fn broadcast(
           False -> process.send(subject, event)
         }
       })
-    JoinRejected(_, _) | LeaveRejected(_, _) | VoteRejected(_, _) -> Nil
+    JoinRejected(_, _)
+    | LeaveRejected(_, _)
+    | VoteRejected(_, _)
+    | ReplyBoundary -> Nil
   }
 }
 
@@ -560,6 +588,22 @@ pub fn dispatch(
     subject,
     call.default_timeout,
     Dispatch(command, session, _),
+    "poker.dispatch",
+  )
+}
+
+/// `dispatch` の接続プロセス向け版（#908）。応答より先に `session` へ
+/// `ReplyBoundary` が届くので、呼び出し側は直接応答を返す前に、それより古い
+/// 配信を区切りまで読み出せる。
+pub fn dispatch_with_boundary(
+  subject: Subject(Message),
+  command: PokerCommand,
+  session: Subject(PokerEvent),
+) -> Result(PokerEvent, Nil) {
+  call.try_call(
+    subject,
+    call.default_timeout,
+    DispatchWithBoundary(command, session, _),
     "poker.dispatch",
   )
 }
