@@ -1012,6 +1012,9 @@ pub fn index_html() -> String {
     if (syncRetries >= SYNC_RETRY_DELAYS_MS.length) {
       log(\"sync rejected repeatedly, waiting for the next missing update\");
       syncRetries = 0;
+      // 取得中の案内を残すと取り直しが続いているように見える（#914）。
+      // 別の操作の案内は上書きしない。
+      if (noticeEl.textContent === COMMAND_PROBLEMS.stale_round) noticeEl.textContent = STALE_SYNC_FAILED;
       return;
     }
     const delay = SYNC_RETRY_DELAYS_MS[syncRetries];
@@ -1370,9 +1373,12 @@ pub fn index_html() -> String {
     if (noticeEl.textContent === COMMAND_PROBLEMS.not_accepting) noticeEl.textContent = \"\";
   }
 
-  // 古い問題への拒否の案内（#911）は、最新の state を適用すると古くなる。
+  // 再同期の再試行を使い切ったときの案内（#914）。再読み込みは resume で戻る。
+  const STALE_SYNC_FAILED = \"画面が古い問題のままで、最新の状態を取得できませんでした。ページを再読み込みしてください\";
+
+  // 古い問題への拒否の案内（#911, #914）は、最新の state を適用すると古くなる。
   function clearStaleRoundNotice() {
-    if (noticeEl.textContent === COMMAND_PROBLEMS.stale_round) noticeEl.textContent = \"\";
+    if ([COMMAND_PROBLEMS.stale_round, STALE_SYNC_FAILED].includes(noticeEl.textContent)) noticeEl.textContent = \"\";
   }
 
   // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
