@@ -111,6 +111,8 @@ pub fn poker_html() -> String {
   let socket = null;
   let participants = new Map();
   let phase = \"voting\";
+  // サーバーから知らされた最新のラウンド番号（round_id）。0 は未受信。
+  let currentRound = 0;
   let votes = [];
   let ownVote = null;
   // 未確定の vote ごとの送信前 ownVote（古い順）。拒否時は null ではなく
@@ -214,8 +216,13 @@ pub fn poker_html() -> String {
     log(\"round reset\");
   }
 
+  function noteRound(roundId) {
+    if (typeof roundId === \"number\") currentRound = Math.max(currentRound, roundId);
+  }
+
   function applyResetReply(result, keepAfterId) {
     if (result && result.type === \"round_reset\") {
+      noteRound(result.round_id);
       // 直接応答の後に自己エコーの broadcast が1通続く。
       ownResetEchoes++;
       applyRoundReset(keepAfterId);
@@ -430,6 +437,9 @@ pub fn poker_html() -> String {
         clearJoinTimer();
         reconnectAttempts = 0;
         phase = message.phase;
+        // 再 join 先は作り直された部屋かもしれないので、前の番号は引き継がない。
+        currentRound = 0;
+        noteRound(message.round_id);
         participants = new Map(
           message.participants.map((p) => [p.participant_id, p]),
         );
@@ -542,7 +552,12 @@ pub fn poker_html() -> String {
         // 到着数に数えない。再送の送信・拒否とは独立に、未到着数だけ捨てる（#752）。
         // 新ラウンドの異なる公開結果を先に受理した後でも、未到着の旧エコーは捨てる。
         // phase は問わない（revealed でも旧結果で最新を上書きしない。#756）。
-        if (staleRevealJsons.includes(JSON.stringify(message.votes))) {
+        // round_id があれば旧ラウンドかは番号だけで決まる。値の一致による推定は
+        // 同じ結果（全員未投票など）の新ラウンドを捨てるので使わない（#910）。
+        if (typeof message.round_id === \"number\") {
+          if (message.round_id < currentRound) break;
+          noteRound(message.round_id);
+        } else if (staleRevealJsons.includes(JSON.stringify(message.votes))) {
           staleRevealLeft--;
           if (staleRevealLeft <= 0) staleRevealJsons = [];
           break;
@@ -585,6 +600,7 @@ pub fn poker_html() -> String {
         break;
       }
       case \"round_reset\": {
+        noteRound(message.round_id);
         // 同じ理由（#526）で round_reset も自己エコーが2回届く。自分の reset の
         // 直接応答（vote_reply）を受けるたびに ownResetEchoes を1つ積み、後続の
         // broadcast 1通をその分だけ捨てる: 状態が一致しなくても再適用すると、間に

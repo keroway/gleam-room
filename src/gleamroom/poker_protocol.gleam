@@ -118,12 +118,13 @@ pub type ServerMessage {
     phase: RoundPhase,
     participants: List(ParticipantView),
     votes: List(RevealedVote),
+    round_id: Int,
   )
   ParticipantJoined(participant: ParticipantView)
   ParticipantLeft(participant_id: ParticipantId)
   VoteRegistered(participant_id: ParticipantId)
-  RoundRevealed(votes: List(RevealedVote))
-  RoundReset
+  RoundRevealed(round_id: Int, votes: List(RevealedVote))
+  RoundReset(round_id: Int)
   /// Direct reply to `Ping` (#764).
   Pong
   ProtocolErrorMessage(code: String, message: String)
@@ -241,9 +242,10 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
         #("request_id", json.string(id)),
         #("result", server_message_to_json(result)),
       ])
-    State(phase, participants, votes) ->
+    State(phase, participants, votes, round_id) ->
       json.object([
         #("type", json.string("state")),
+        #("round_id", json.int(round_id)),
         #("phase", json.string(round_phase_to_wire_string(phase))),
         #("participants", json.array(participants, participant_view_to_json)),
         #("votes", json.array(votes, revealed_vote_to_json)),
@@ -269,12 +271,17 @@ fn server_message_to_json(message: ServerMessage) -> json.Json {
           json.string(participant_id_to_string(voted_participant_id)),
         ),
       ])
-    RoundRevealed(votes) ->
+    RoundRevealed(round_id, votes) ->
       json.object([
         #("type", json.string("revealed")),
+        #("round_id", json.int(round_id)),
         #("votes", json.array(votes, revealed_vote_to_json)),
       ])
-    RoundReset -> json.object([#("type", json.string("round_reset"))])
+    RoundReset(round_id) ->
+      json.object([
+        #("type", json.string("round_reset")),
+        #("round_id", json.int(round_id)),
+      ])
     Pong -> json.object([#("type", json.string("pong"))])
     ProtocolErrorMessage(code, message) ->
       json.object([

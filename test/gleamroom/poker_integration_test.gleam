@@ -110,7 +110,7 @@ pub fn three_clients_vote_reveal_reset_and_leave_scenario_test() {
   // Carol's explicit "no vote" value (docs's acceptance scenario step 6) is
   // included alongside Alice's and Bob's final values.
   let expected_reveal =
-    poker.RoundRevealed([
+    poker.RoundRevealed(1, [
       poker.RevealedVote(alice, "Alice", option.Some(poker.Five)),
       poker.RevealedVote(bob, "Bob", option.Some(poker.Thirteen)),
       poker.RevealedVote(carol, "Carol", option.None),
@@ -132,10 +132,10 @@ pub fn three_clients_vote_reveal_reset_and_leave_scenario_test() {
   // 8. Reset returns the round to Voting and clears every cast vote for all
   // clients.
   assert poker.dispatch(room_subject, poker.ResetRound, alice_session)
-    == Ok(poker.RoundReset)
-  assert process.receive(alice_session, 100) == Ok(poker.RoundReset)
-  assert process.receive(bob_session, 100) == Ok(poker.RoundReset)
-  assert process.receive(carol_session, 100) == Ok(poker.RoundReset)
+    == Ok(poker.RoundReset(2))
+  assert process.receive(alice_session, 100) == Ok(poker.RoundReset(2))
+  assert process.receive(bob_session, 100) == Ok(poker.RoundReset(2))
+  assert process.receive(carol_session, 100) == Ok(poker.RoundReset(2))
 
   let assert Ok(post_reset_state) = poker.get_state(room_subject)
   assert post_reset_state.phase == poker.Voting

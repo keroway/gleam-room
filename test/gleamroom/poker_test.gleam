@@ -135,7 +135,9 @@ pub fn revoting_before_reveal_keeps_only_the_last_value_test() {
 
   assert event == poker.VoteRegistered(id)
   assert revealed
-    == poker.RoundRevealed([poker.RevealedVote(id, "Alice", Some(poker.Eight))])
+    == poker.RoundRevealed(1, [
+      poker.RevealedVote(id, "Alice", Some(poker.Eight)),
+    ])
 }
 
 pub fn vote_after_reveal_is_rejected_and_state_is_unchanged_test() {
@@ -163,7 +165,7 @@ pub fn reveal_reports_every_participant_including_those_who_did_not_vote_test() 
 
   assert next.phase == poker.Revealed
   assert event
-    == poker.RoundRevealed([
+    == poker.RoundRevealed(1, [
       poker.RevealedVote(alice, "Alice", Some(poker.Five)),
       poker.RevealedVote(bob, "Bob", None),
     ])
@@ -194,11 +196,11 @@ pub fn repeat_reveal_reflects_a_join_that_happened_while_revealed_test() {
   let #(_, second_reveal) = poker.apply_command(state, poker.Reveal)
 
   assert first_reveal
-    == poker.RoundRevealed([
+    == poker.RoundRevealed(1, [
       poker.RevealedVote(alice_id, "Alice", Some(poker.Five)),
     ])
   assert second_reveal
-    == poker.RoundRevealed([
+    == poker.RoundRevealed(1, [
       poker.RevealedVote(alice_id, "Alice", Some(poker.Five)),
       poker.RevealedVote(bob_id, "Bob", None),
     ])
@@ -213,7 +215,8 @@ pub fn reset_round_clears_votes_and_returns_to_voting_test() {
 
   let #(next, event) = poker.apply_command(state, poker.ResetRound)
 
-  assert event == poker.RoundReset
+  assert event == poker.RoundReset(2)
+  assert next.round_id == 2
   assert next.phase == poker.Voting
   assert !poker.has_voted(next, id)
 }
@@ -226,7 +229,7 @@ pub fn reset_from_voting_also_clears_votes_test() {
 
   let #(next, event) = poker.apply_command(state, poker.ResetRound)
 
-  assert event == poker.RoundReset
+  assert event == poker.RoundReset(2)
   assert next.phase == poker.Voting
   assert !poker.has_voted(next, id)
 }
@@ -256,7 +259,7 @@ pub fn leaving_participant_is_dropped_from_a_later_reveal_test() {
   let #(_, event) = poker.apply_command(state, poker.Reveal)
 
   assert event
-    == poker.RoundRevealed([poker.RevealedVote(alice, "Alice", None)])
+    == poker.RoundRevealed(1, [poker.RevealedVote(alice, "Alice", None)])
 }
 
 fn fill_room(count: Int) -> poker.PokerState {
@@ -361,8 +364,8 @@ pub fn actor_reset_round_echoes_back_to_issuer_test() {
   let assert Ok(event) =
     poker.dispatch(subject, poker.ResetRound, alice_session)
 
-  assert event == poker.RoundReset
-  assert process.receive(alice_session, 100) == Ok(poker.RoundReset)
+  assert event == poker.RoundReset(2)
+  assert process.receive(alice_session, 100) == Ok(poker.RoundReset(2))
 }
 
 pub fn leave_broadcasts_to_remaining_subscribers_test() {

@@ -537,6 +537,50 @@ test("他参加者の round_reset の後に自分の reveal の応答と自己�
   }
 });
 
+// 公開済みの未投票ラウンドで Reveal を押した直後に reset されると、旧ラウンドと
+// 新ラウンドの公開結果が同じ内容になる。round_id で区別する（#910）。
+for (const [name, reset] of [
+  ["他参加者の reset", (client, socket) => {
+    socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset", round_id: 2 }) });
+  }],
+  ["自分の reset", (client, socket) => {
+    client.click("reset");
+    const sent = JSON.parse(socket.sent.at(-1));
+    socket.handlers.message?.({ data: JSON.stringify({
+      type: "vote_reply",
+      request_id: sent.request_id,
+      result: { type: "round_reset", round_id: 2 },
+    }) });
+    socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset", round_id: 2 }) });
+  }],
+]) {
+  test(`未投票の公開結果が${name}の前後で同じでも、新ラウンドだけを表示する（#910）`, () => {
+    const client = startClient(POKER_MODULE);
+    try {
+      const socket = joinAndConnect(client, [
+        { participant_id: "p1", display_name: "Alice", has_voted: false },
+      ]);
+      const receive = (message) =>
+        socket.handlers.message?.({ data: JSON.stringify(message) });
+      const votes = [{ participant_id: "p1", display_name: "Alice", value: null }];
+      receive({ type: "revealed", round_id: 1, votes });
+      client.click("reveal");
+      reset(client, socket);
+
+      receive({ type: "revealed", round_id: 2, votes });
+      receive({ type: "revealed", round_id: 2, votes });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: (no vote)"]);
+      assert.equal(client.isDisabled("card-5"), true, "公開状態なのにカードが押せる");
+
+      // 旧ラウンドの遅延通知は、内容が違っても最新の結果を上書きしない。
+      receive({ type: "revealed", round_id: 1, votes: [{ ...votes[0], value: "5" }] });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: (no vote)"]);
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
 test("重複 round_reset の間に送った投票は、成功応答までカード選択が維持される（#677）", () => {
   const client = startClient(POKER_MODULE);
   try {
