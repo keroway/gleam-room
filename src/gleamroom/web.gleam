@@ -1068,6 +1068,7 @@ pub fn index_html() -> String {
     revision = message.revision;
     // 通知を取りこぼして state で追いついた場合も、古い問題の案内は残さない。
     if (roundId !== message.round_id || message.buzzes.length === 0) clearRoundFullNotice();
+    clearStaleRoundNotice();
     roundId = message.round_id;
     clearSyncRetry();
     syncRetries = 0;
@@ -1367,6 +1368,11 @@ pub fn index_html() -> String {
   // 受付前の拒否の案内（#846）は、受付が始まると古くなる。
   function clearNotAcceptingNotice() {
     if (noticeEl.textContent === COMMAND_PROBLEMS.not_accepting) noticeEl.textContent = \"\";
+  }
+
+  // 古い問題への拒否の案内（#911）は、最新の state を適用すると古くなる。
+  function clearStaleRoundNotice() {
+    if (noticeEl.textContent === COMMAND_PROBLEMS.stale_round) noticeEl.textContent = \"\";
   }
 
   // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
