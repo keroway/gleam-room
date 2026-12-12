@@ -296,6 +296,45 @@ test("stale_round の拒否だけが届いたら state を取り直す（#872）
   }
 });
 
+// 初回の sync と再試行3回をすべて拒否する。
+function rejectAllSyncs(client, socket) {
+  for (let i = 0; i < 4; i++) {
+    send(socket, reply(lastSent(socket, "sync").request_id, error("rate_limited")));
+    if (i < 3) client.runTimers();
+  }
+}
+
+test("sync の再試行を使い切ったら取得失敗と復旧方法を案内し、state で消える（#914）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, aliceAndBob());
+    client.click("buzz");
+    send(socket, reply(lastSent(socket, "buzz").request_id, error("stale_round")));
+    rejectAllSyncs(client, socket);
+    assert.equal(socket.sent.filter((s) => JSON.parse(s).type === "sync").length, 4);
+    assert.match(client.textOf("notice"), /取得できませんでした。ページを再読み込みしてください/);
+    send(socket, buzzerState({ revision: 4, roundId: 2 }));
+    assert.equal(client.textOf("notice"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("sync の再試行を使い切っても別の操作の案内は上書きしない（#914）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, aliceAndBob());
+    client.click("buzz");
+    send(socket, reply(lastSent(socket, "buzz").request_id, error("stale_round")));
+    client.click("buzz");
+    send(socket, reply(lastSent(socket, "buzz").request_id, error("rate_limited")));
+    rejectAllSyncs(client, socket);
+    assert.match(client.textOf("notice"), /少し待って/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("state を適用しても別の操作の案内は消さない（#911）", () => {
   const client = startClient();
   try {
