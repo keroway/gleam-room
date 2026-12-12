@@ -527,6 +527,7 @@ fn handle_join(
                   )
                 }),
               votes: votes,
+              round_id: poker_state.round_id,
             ),
           )
           let next_state =
@@ -576,8 +577,8 @@ fn handle_join(
         | poker.LeaveRejected(_, _)
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
-        | poker.RoundRevealed(_)
-        | poker.RoundReset
+        | poker.RoundRevealed(_, _)
+        | poker.RoundReset(_)
         | poker.ReplyBoundary -> mist.continue(state)
       }
     }
@@ -671,8 +672,8 @@ fn handle_vote(
         | poker.JoinRejected(_, _)
         | poker.ParticipantLeft(_)
         | poker.LeaveRejected(_, _)
-        | poker.RoundRevealed(_)
-        | poker.RoundReset
+        | poker.RoundRevealed(_, _)
+        | poker.RoundReset(_)
         | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
@@ -722,7 +723,7 @@ fn handle_reveal(
       )
       flush_queued_broadcasts(connection, handle)
       case event {
-        poker.RoundRevealed(votes) -> {
+        poker.RoundRevealed(round_id, votes) -> {
           logging.log(
             logging.Info,
             "round revealed: room="
@@ -732,7 +733,10 @@ fn handle_reveal(
           )
           send_server_message(
             connection,
-            poker_protocol.RoundRevealed(list.map(votes, to_wire_revealed_vote)),
+            poker_protocol.RoundRevealed(
+              round_id,
+              list.map(votes, to_wire_revealed_vote),
+            ),
           )
         }
         // `Reveal` never yields any other event; kept for exhaustiveness
@@ -743,7 +747,7 @@ fn handle_reveal(
         | poker.LeaveRejected(_, _)
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
-        | poker.RoundReset
+        | poker.RoundReset(_)
         | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
@@ -784,7 +788,7 @@ fn handle_reset(
       )
       flush_queued_broadcasts(connection, handle)
       case event {
-        poker.RoundReset -> {
+        poker.RoundReset(round_id) -> {
           logging.log(
             logging.Info,
             "poker round reset: room="
@@ -797,7 +801,7 @@ fn handle_reset(
           send_server_message(
             connection,
             poker_protocol.correlate_vote_reply(
-              poker_protocol.RoundReset,
+              poker_protocol.RoundReset(round_id),
               request_id,
             ),
           )
@@ -810,7 +814,7 @@ fn handle_reset(
         | poker.LeaveRejected(_, _)
         | poker.VoteRegistered(_)
         | poker.VoteRejected(_, _)
-        | poker.RoundRevealed(_)
+        | poker.RoundRevealed(_, _)
         | poker.ReplyBoundary -> Nil
       }
       mist.continue(state)
@@ -1015,9 +1019,12 @@ pub fn room_event_to_server_message(
       Some(poker_protocol.ParticipantLeft(to_wire_participant_id(id)))
     poker.VoteRegistered(id) ->
       Some(poker_protocol.VoteRegistered(to_wire_participant_id(id)))
-    poker.RoundRevealed(votes) ->
-      Some(poker_protocol.RoundRevealed(list.map(votes, to_wire_revealed_vote)))
-    poker.RoundReset -> Some(poker_protocol.RoundReset)
+    poker.RoundRevealed(round_id, votes) ->
+      Some(poker_protocol.RoundRevealed(
+        round_id,
+        list.map(votes, to_wire_revealed_vote),
+      ))
+    poker.RoundReset(round_id) -> Some(poker_protocol.RoundReset(round_id))
     poker.JoinRejected(_, _) -> None
     poker.LeaveRejected(_, _) -> None
     poker.VoteRejected(_, _) -> None

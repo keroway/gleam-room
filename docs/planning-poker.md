@@ -136,13 +136,13 @@ The vote card set for the MVP is a fixed enumeration:
 Server messages:
 
 ```json
-{"type":"state","phase":"voting","participants":[{"participant_id":"...","display_name":"Alice","has_voted":true}],"votes":[]}
-{"type":"state","phase":"revealed","participants":[{"participant_id":"...","display_name":"Alice","has_voted":true}],"votes":[{"participant_id":"...","display_name":"Alice","value":"5"}]}
+{"type":"state","round_id":1,"phase":"voting","participants":[{"participant_id":"...","display_name":"Alice","has_voted":true}],"votes":[]}
+{"type":"state","round_id":1,"phase":"revealed","participants":[{"participant_id":"...","display_name":"Alice","has_voted":true}],"votes":[{"participant_id":"...","display_name":"Alice","value":"5"}]}
 {"type":"participant_joined","participant":{"participant_id":"...","display_name":"Alice","has_voted":false}}
 {"type":"participant_left","participant_id":"..."}
 {"type":"vote_registered","participant_id":"..."}
-{"type":"revealed","votes":[{"participant_id":"...","display_name":"Alice","value":"5"}]}
-{"type":"round_reset"}
+{"type":"revealed","round_id":1,"votes":[{"participant_id":"...","display_name":"Alice","value":"5"}]}
+{"type":"round_reset","round_id":2}
 {"type":"error","code":"...","message":"..."}
 ```
 
@@ -161,7 +161,7 @@ for the sender: it contains neither the request ID nor the card value. Old
 clients that omit IDs keep their existing replies unchanged.
 
 `reset` takes the same optional `request_id` and the same envelope
-(`{"type":"vote_reply","request_id":"r1","result":{"type":"round_reset"}}`, or
+(`{"type":"vote_reply","request_id":"r1","result":{"type":"round_reset","round_id":2}}`, or
 an `error` result when rejected). The sender's room broadcast stays a bare
 `round_reset`. The browser counts one self-echo per successful direct reply and
 drops that many broadcasts, so rapid or rejected resets cannot swallow another
@@ -171,6 +171,11 @@ For `vote`, `reveal`, and `reset`, every broadcast the room produced before
 handling the command reaches the sender before its direct reply, and the
 sender's own broadcast follows the reply (#908). So a `reveal` that the room
 processed after someone else's `reset` ends on the revealed screen.
+
+`round_id` starts at 1 and increases on every `reset`; `round_reset` carries the
+new round's number. The browser ignores a `revealed` whose `round_id` is older
+than the latest one it has seen, so two rounds with identical results (for
+example, nobody voted) are still told apart (#910).
 
 The browser settles only the matching pending vote. Selection reflects the
 newest pending vote newer than the last accepted vote, or that accepted vote

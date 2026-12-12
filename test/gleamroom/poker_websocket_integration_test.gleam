@@ -159,7 +159,7 @@ pub fn poker_ws_roundtrip_join_vote_reveal_reset_test() {
 
   send_client_message(socket, json.object([#("type", json.string("reset"))]))
   let #(reset_reply, buffer) = recv_text_message(socket, buffer)
-  assert reset_reply == "{\"type\":\"round_reset\"}"
+  assert reset_reply == "{\"type\":\"round_reset\",\"round_id\":2}"
   // `RoundReset` is on the same issuer-inclusive `broadcast_all` branch as
   // `Vote`/`Reveal` (#143, #465), so it also echoes back a second, identical
   // copy; pin that the same way `vote_echo`/`reveal_echo` above already are.
@@ -209,9 +209,9 @@ pub fn poker_ws_reveal_after_other_reset_ends_revealed_test() {
   resume_process(room_pid)
 
   let #(first, alice_buffer) = recv_text_message(alice, alice_buffer)
-  assert first == "{\"type\":\"round_reset\"}"
+  assert first == "{\"type\":\"round_reset\",\"round_id\":2}"
   let #(reply, alice_buffer) = recv_text_message(alice, alice_buffer)
-  assert string.contains(reply, "\"type\":\"revealed\"")
+  assert string.contains(reply, "\"type\":\"revealed\",\"round_id\":2,")
   let #(echoed, _) = recv_text_message(alice, alice_buffer)
   assert echoed == reply
 

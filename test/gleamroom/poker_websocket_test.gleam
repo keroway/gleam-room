@@ -199,17 +199,20 @@ pub fn room_event_to_server_message_vote_registered_test() {
 pub fn room_event_to_server_message_round_revealed_test() {
   let votes = [poker.RevealedVote(poker.participant_id("p1"), "Alice", None)]
 
-  assert poker_websocket.room_event_to_server_message(poker.RoundRevealed(votes))
+  assert poker_websocket.room_event_to_server_message(poker.RoundRevealed(
+      2,
+      votes,
+    ))
     == Some(
-      poker_protocol.RoundRevealed([
+      poker_protocol.RoundRevealed(2, [
         poker_protocol.RevealedVote(wire.participant_id("p1"), "Alice", None),
       ]),
     )
 }
 
 pub fn room_event_to_server_message_round_reset_test() {
-  assert poker_websocket.room_event_to_server_message(poker.RoundReset)
-    == Some(poker_protocol.RoundReset)
+  assert poker_websocket.room_event_to_server_message(poker.RoundReset(3))
+    == Some(poker_protocol.RoundReset(3))
 }
 
 pub fn room_event_to_server_message_join_rejected_is_not_broadcast_test() {

@@ -57,11 +57,14 @@ pub type PokerState {
     participants: List(Participant),
     votes: Dict(ParticipantId, Card),
     phase: RoundPhase,
+    /// 1始まりで reset のたびに増える。公開結果の値が同じでも、クライアントが
+    /// 旧ラウンドの通知と区別できるように配信へ載せる（#910）。
+    round_id: Int,
   )
 }
 
 pub fn new_state() -> PokerState {
-  PokerState(participants: [], votes: dict.new(), phase: Voting)
+  PokerState(participants: [], votes: dict.new(), phase: Voting, round_id: 1)
 }
 
 pub type PokerCommand {
@@ -111,8 +114,9 @@ pub type PokerEvent {
   /// Named `RoundRevealed` rather than `Revealed` to avoid colliding with
   /// `RoundPhase`'s `Revealed` constructor in this module's flat namespace;
   /// matches the wire protocol's `revealed` message type.
-  RoundRevealed(votes: List(RevealedVote))
-  RoundReset
+  RoundRevealed(round_id: Int, votes: List(RevealedVote))
+  /// `round_id` は reset で始まった新しいラウンドの番号。
+  RoundReset(round_id: Int)
   /// 状態変化ではなく、接続プロセス向けの区切り（#908）。`dispatch_with_boundary`
   /// の発行者にだけ、直接応答の直前に送る。これより先に届いている配信は、
   /// そのコマンドより前に room が処理したもの。
@@ -228,7 +232,7 @@ fn apply_vote(
 /// second call (see #564).
 fn apply_reveal(state: PokerState) -> #(PokerState, PokerEvent) {
   let next = PokerState(..state, phase: Revealed)
-  #(next, RoundRevealed(revealed_votes(next)))
+  #(next, RoundRevealed(next.round_id, revealed_votes(next)))
 }
 
 /// The revealed-vote list for the current state's participants, in
@@ -250,7 +254,11 @@ pub fn revealed_votes(state: PokerState) -> List(RevealedVote) {
 }
 
 fn apply_reset_round(state: PokerState) -> #(PokerState, PokerEvent) {
-  #(PokerState(..state, votes: dict.new(), phase: Voting), RoundReset)
+  let round_id = state.round_id + 1
+  #(
+    PokerState(..state, votes: dict.new(), phase: Voting, round_id: round_id),
+    RoundReset(round_id),
+  )
 }
 
 fn find_participant(
@@ -501,8 +509,8 @@ fn update_sessions(
     | LeaveRejected(_, _)
     | VoteRegistered(_)
     | VoteRejected(_, _)
-    | RoundRevealed(_)
-    | RoundReset
+    | RoundRevealed(_, _)
+    | RoundReset(_)
     | ReplyBoundary -> sessions
   }
 }
@@ -535,8 +543,8 @@ fn update_subscribers(
     | LeaveRejected(_, _)
     | VoteRegistered(_)
     | VoteRejected(_, _)
-    | RoundRevealed(_)
-    | RoundReset
+    | RoundRevealed(_, _)
+    | RoundReset(_)
     | ReplyBoundary -> subscribers
   }
 }
@@ -557,7 +565,7 @@ fn broadcast(
   event event: PokerEvent,
 ) -> Nil {
   case event {
-    VoteRegistered(_) | RoundRevealed(_) | RoundReset ->
+    VoteRegistered(_) | RoundRevealed(_, _) | RoundReset(_) ->
       broadcast_all(subscribers, event)
     ParticipantJoined(_) | ParticipantLeft(_) ->
       subscribers

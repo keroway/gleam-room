@@ -33,9 +33,9 @@ pub fn vote_correlation_test() {
     )
     == Some("r1")
   assert poker_protocol.encode_server_message(
-      poker_protocol.correlate_vote_reply(RoundReset, Some("r1")),
+      poker_protocol.correlate_vote_reply(RoundReset(2), Some("r1")),
     )
-    == "{\"type\":\"vote_reply\",\"request_id\":\"r1\",\"result\":{\"type\":\"round_reset\"}}"
+    == "{\"type\":\"vote_reply\",\"request_id\":\"r1\",\"result\":{\"type\":\"round_reset\",\"round_id\":2}}"
   let accepted = VoteRegistered(ParticipantId("p1"))
   assert poker_protocol.correlate_vote_reply(accepted, None) == accepted
   assert poker_protocol.encode_server_message(
@@ -245,10 +245,11 @@ pub fn encode_state_test() {
       phase: Voting,
       participants: [ParticipantView(ParticipantId("p1"), "Alice", True)],
       votes: [],
+      round_id: 1,
     )
 
   assert poker_protocol.encode_server_message(message)
-    == "{\"type\":\"state\",\"phase\":\"voting\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[]}"
+    == "{\"type\":\"state\",\"round_id\":1,\"phase\":\"voting\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[]}"
 }
 
 pub fn encode_state_revealed_phase_test() {
@@ -257,10 +258,11 @@ pub fn encode_state_revealed_phase_test() {
       phase: Revealed,
       participants: [ParticipantView(ParticipantId("p1"), "Alice", True)],
       votes: [],
+      round_id: 3,
     )
 
   assert poker_protocol.encode_server_message(message)
-    == "{\"type\":\"state\",\"phase\":\"revealed\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[]}"
+    == "{\"type\":\"state\",\"round_id\":3,\"phase\":\"revealed\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[]}"
 }
 
 /// Revealed中のjoinで、既に確定した投票値を受け取れることを固定する（#407）。
@@ -273,10 +275,11 @@ pub fn encode_state_revealed_phase_with_votes_test() {
         RevealedVote(ParticipantId("p1"), "Alice", Some(Five)),
         RevealedVote(ParticipantId("p2"), "Bob", None),
       ],
+      round_id: 1,
     )
 
   assert poker_protocol.encode_server_message(message)
-    == "{\"type\":\"state\",\"phase\":\"revealed\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":\"5\"},{\"participant_id\":\"p2\",\"display_name\":\"Bob\",\"value\":null}]}"
+    == "{\"type\":\"state\",\"round_id\":1,\"phase\":\"revealed\",\"participants\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"has_voted\":true}],\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":\"5\"},{\"participant_id\":\"p2\",\"display_name\":\"Bob\",\"value\":null}]}"
 }
 
 pub fn encode_participant_joined_test() {
@@ -303,23 +306,23 @@ pub fn encode_vote_registered_test() {
 
 pub fn encode_revealed_with_vote_test() {
   let message =
-    RoundRevealed([RevealedVote(ParticipantId("p1"), "Alice", Some(Five))])
+    RoundRevealed(1, [RevealedVote(ParticipantId("p1"), "Alice", Some(Five))])
 
   assert poker_protocol.encode_server_message(message)
-    == "{\"type\":\"revealed\",\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":\"5\"}]}"
+    == "{\"type\":\"revealed\",\"round_id\":1,\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":\"5\"}]}"
 }
 
 pub fn encode_revealed_without_vote_test() {
   let message =
-    RoundRevealed([RevealedVote(ParticipantId("p1"), "Alice", None)])
+    RoundRevealed(1, [RevealedVote(ParticipantId("p1"), "Alice", None)])
 
   assert poker_protocol.encode_server_message(message)
-    == "{\"type\":\"revealed\",\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":null}]}"
+    == "{\"type\":\"revealed\",\"round_id\":1,\"votes\":[{\"participant_id\":\"p1\",\"display_name\":\"Alice\",\"value\":null}]}"
 }
 
 pub fn encode_round_reset_test() {
-  assert poker_protocol.encode_server_message(RoundReset)
-    == "{\"type\":\"round_reset\"}"
+  assert poker_protocol.encode_server_message(RoundReset(2))
+    == "{\"type\":\"round_reset\",\"round_id\":2}"
 }
 
 pub fn encode_error_test() {
