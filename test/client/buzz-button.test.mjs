@@ -287,6 +287,23 @@ test("stale_round の拒否だけが届いたら state を取り直す（#872）
     client.click("buzz");
     send(socket, reply(lastSent(socket, "buzz").request_id, error("stale_round")));
     assert.ok(lastSent(socket, "sync"), "sync を要求していない");
+    assert.match(client.textOf("notice"), /最新の状態を取得しています/);
+    send(socket, buzzerState({ revision: 4, roundId: 2 }));
+    assert.equal(client.textOf("notice"), "", "取り直した後も取得中の案内が残っている（#911）");
+    assert.equal(client.isDisabled("buzz"), false);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("state を適用しても別の操作の案内は消さない（#911）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client);
+    client.click("buzz");
+    send(socket, reply(lastSent(socket, "buzz").request_id, error("rate_limited")));
+    send(socket, buzzerState({ revision: 4 }));
+    assert.match(client.textOf("notice"), /少し待って/);
   } finally {
     client.dispose();
   }
