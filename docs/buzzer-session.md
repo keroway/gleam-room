@@ -1,9 +1,9 @@
 # Buzzer session specification (real-use version)
 
-Status: contract for #765〜#769, decided by
-[ADR 0010](adr/0010-buzzer-session-model.md) (#763). Nothing here is
-implemented yet unless a section says so. The MVP behavior in
-[`docs/mvp.md`](mvp.md) remains the running behavior until each stage lands.
+Status: the current behavior of the buzzer. This contract was decided by
+[ADR 0010](adr/0010-buzzer-session-model.md) (#763), and its stages
+(#765〜#769) are all implemented. [`docs/mvp.md`](mvp.md) describes the
+original MVP, updated where these stages replaced it.
 
 Goal (#762): a 5–10 person study session or social event can run a
 20-minute quiz without developer help. Questions are read aloud or shown on
