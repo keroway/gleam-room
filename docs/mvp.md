@@ -1,12 +1,12 @@
 # Multiplayer Buzzer MVP
 
-> **Scope note (2026-11, #763).** This document describes the MVP as built
-> and still running. Its non-goals (no authorization, connection-scoped
-> participants, anyone may reset) were the MVP's scope, not a permanent
-> decision for the buzzer. The real-use buzzer contract that replaces parts
-> of it is [ADR 0010](adr/0010-buzzer-session-model.md) /
-> [`docs/buzzer-session.md`](buzzer-session.md); each part takes effect only
-> when its implementing issue (#765〜#769) lands.
+> **Scope note (2026-11, #763).** This document describes the MVP. Its
+> original limits (no authorization, connection-scoped participants, anyone
+> may reset) were the MVP's scope, not a permanent decision for the buzzer.
+> The real-use buzzer contract in
+> [ADR 0010](adr/0010-buzzer-session-model.md) /
+> [`docs/buzzer-session.md`](buzzer-session.md) has replaced those parts
+> (#765〜#769, all implemented), and the sections below reflect that.
 
 ## Objective
 
@@ -53,8 +53,10 @@ The MVP is successful when multiple independent browser clients can join the sam
 
 - The room tracks currently connected participants.
 - Connected clients receive enough information to render current presence.
-- A clean disconnect removes the participant.
-- Abrupt disconnect behavior should be handled at least at WebSocket lifecycle level.
+- A closed socket, clean or abrupt, does not remove the participant: the room
+  marks them disconnected and removes them only when the 60-second grace period
+  expires (see "Reconnect" below).
+- An explicit `leave` removes the participant at once.
 
 ### Buzzer round
 
@@ -364,6 +366,7 @@ Using three browser tabs/windows:
 - Cross-node room routing.
 - Mobile-native apps.
 - Rich quiz question management.
-- Scores across multiple questions.
+- Scores across multiple questions (a non-goal of the original MVP; added
+  later in #769).
 
 These may become later product features, but are not part of the architecture validation MVP.
