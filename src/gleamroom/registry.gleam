@@ -68,6 +68,9 @@ pub type Message {
   /// Dict から外せる。放置すると死んだ subject が残り続け、以後その RoomId の
   /// lookup は毎回タイムアウトして再起動まで使用不能になる。
   RoomDown(pid: process.Pid)
+  /// room が正常終了した（#918）。登録解除は `RoomDown` と同じで、ログだけが
+  /// クラッシュ扱いにならない。
+  RoomStopped(pid: process.Pid)
   /// registry が生きていて応答することを確かめる（#93）。
   ///
   /// 登録中の room 数を返すが、**値より「返事が来ること」が本体**。
@@ -226,6 +229,7 @@ pub fn start_with_max_rooms(
 /// `room_registry` の exit 分類を、この registry の `Message` へ写す（#117）。
 fn exit_to_message(kind: room_registry.ExitKind) -> Message {
   case kind {
+    room_registry.RoomExitedNormally(pid) -> RoomStopped(pid)
     room_registry.RoomExited(pid) -> RoomDown(pid)
     room_registry.ParentShutdownRequested(pid) -> ParentShutdown(pid)
   }
@@ -304,7 +308,27 @@ fn handle_message(
     }
     RoomDown(pid) ->
       actor.continue(
-        State(..state, core: room_registry.room_down(state.core, pid, "room")),
+        State(
+          ..state,
+          core: room_registry.room_down(
+            state.core,
+            pid,
+            "room",
+            room_registry.Crashed,
+          ),
+        ),
+      )
+    RoomStopped(pid) ->
+      actor.continue(
+        State(
+          ..state,
+          core: room_registry.room_down(
+            state.core,
+            pid,
+            "room",
+            room_registry.Stopped,
+          ),
+        ),
       )
     Health(reply_to) -> {
       // 返事が来ること自体が「registry が詰まっていない」証拠。
@@ -354,7 +378,12 @@ fn handle_message(
           actor.continue(
             State(
               ..state,
-              core: room_registry.room_down(state.core, pid, "room"),
+              core: room_registry.room_down(
+                state.core,
+                pid,
+                "room",
+                room_registry.Stopped,
+              ),
             ),
           )
         // 親（supervisor）からの shutdown 要求。無視して生き続けると

@@ -33,6 +33,8 @@ pub type Message {
   /// と同じ理由（#39）: room は registry が直接起動して link するため、
   /// クラッシュは trap_exits 経由でメッセージとして受ける必要がある。
   RoomDown(pid: process.Pid)
+  /// room が正常終了した。`registry.gleam`'s `RoomStopped` と同じ理由（#918）。
+  RoomStopped(pid: process.Pid)
   /// `trap_exits(True)` は supervisor からの shutdown 要求も room のクラッシュ
   /// と区別なく届けるため、`registry.gleam`'s `ParentShutdown` と同じ理由
   /// （#117）で別扱いにし、即座に `actor.stop()` する。
@@ -100,6 +102,7 @@ pub fn start_with_max_rooms(
 /// `room_registry` の exit 分類を、この registry の `Message` へ写す（#117）。
 fn exit_to_message(kind: room_registry.ExitKind) -> Message {
   case kind {
+    room_registry.RoomExitedNormally(pid) -> RoomStopped(pid)
     room_registry.RoomExited(pid) -> RoomDown(pid)
     room_registry.ParentShutdownRequested(pid) -> ParentShutdown(pid)
   }
@@ -156,7 +159,24 @@ fn handle_message(
       actor.continue(
         State(
           ..state,
-          core: room_registry.room_down(state.core, pid, "poker room"),
+          core: room_registry.room_down(
+            state.core,
+            pid,
+            "poker room",
+            room_registry.Crashed,
+          ),
+        ),
+      )
+    RoomStopped(pid) ->
+      actor.continue(
+        State(
+          ..state,
+          core: room_registry.room_down(
+            state.core,
+            pid,
+            "poker room",
+            room_registry.Stopped,
+          ),
         ),
       )
     ParentShutdown(pid) ->
@@ -165,7 +185,12 @@ fn handle_message(
           actor.continue(
             State(
               ..state,
-              core: room_registry.room_down(state.core, pid, "poker room"),
+              core: room_registry.room_down(
+                state.core,
+                pid,
+                "poker room",
+                room_registry.Stopped,
+              ),
             ),
           )
         False -> actor.stop()
