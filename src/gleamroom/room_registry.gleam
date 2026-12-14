@@ -46,7 +46,9 @@ pub type LookupError {
 
 /// trapped exit の分類結果（#117）。各 registry が自分の `Message` へ写す。
 pub type ExitKind {
-  /// room のクラッシュ（または通常終了・kill）。
+  /// room の正常終了（`actor.stop`）。無人になった部屋の通常の終わり方（#918）。
+  RoomExitedNormally(pid: process.Pid)
+  /// room のクラッシュ（異常終了・kill）。
   RoomExited(pid: process.Pid)
   /// reason が shutdown の exit。送信元が監視中の room なら room の終了、
   /// それ以外なら親（supervisor）からの停止要求（#714）。判定は `core` を
@@ -97,7 +99,14 @@ pub fn new(
   )
 }
 
-/// trapped exit を room のクラッシュと親からの shutdown 要求に振り分ける（#117）。
+/// 監視中の room がどう終わったか。ログの出し分けにだけ使う（#918）。
+pub type RoomEnd {
+  Stopped
+  Crashed
+}
+
+/// trapped exit を room の正常終了・クラッシュと親からの shutdown 要求に
+/// 振り分ける（#117, #918）。
 ///
 /// reason が `Abnormal` にラップされた atom `shutdown` のときだけ shutdown
 /// 要求とみなす。room のクラッシュ理由は通常タプル（`{badmatch, ...}` 等）で
@@ -111,7 +120,8 @@ pub fn classify_exit(exit: process.ExitMessage) -> ExitKind {
           ParentShutdownRequested(exit.pid)
         _ -> RoomExited(exit.pid)
       }
-    process.Normal | process.Killed -> RoomExited(exit.pid)
+    process.Normal -> RoomExitedNormally(exit.pid)
+    process.Killed -> RoomExited(exit.pid)
   }
 }
 
@@ -224,10 +234,19 @@ pub fn lookup(
 
 /// `RoomDown` の処理（ABA-safe）。死んだ room を dict から外す。残すと以後の
 /// lookup が死んだ subject を返し続け、その RoomId は再起動まで使用不能になる。
-pub fn room_down(core: Core(m), pid: process.Pid, label: String) -> Core(m) {
+/// `end` はログの level と文言だけを変え、登録解除は同じ。
+pub fn room_down(
+  core: Core(m),
+  pid: process.Pid,
+  label: String,
+  end: RoomEnd,
+) -> Core(m) {
   case dict.get(core.monitored, pid) {
     Ok(MonitoredRoom(key, subject)) -> {
-      logging.log(logging.Warning, label <> " crashed: id=" <> key)
+      case end {
+        Stopped -> logging.log(logging.Info, label <> " stopped: id=" <> key)
+        Crashed -> logging.log(logging.Warning, label <> " crashed: id=" <> key)
+      }
       let rooms = case dict.get(core.rooms, key) {
         // Release 後の subject_owner 失敗により古い監視記録だけが残り、
         // 同じ key に新しい room が登録済みでも、古い Down では消さない。
