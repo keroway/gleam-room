@@ -494,34 +494,25 @@ pub fn a_participant_whose_session_dies_is_removed_test() {
       process.sleep(500)
     })
 
-  let both = [
-    room.Participant(survivor, "Survivor", True, room.Player),
-    room.Participant(doomed, "Doomed", True, room.Player),
-  ]
-  wait.until(fn() { room.get_snapshot(subject) == Ok(both) }, "2 人とも join し終わる")
+  // 切断中の状態は猶予の間しか存在せず、ポーリングでは取りこぼしうる。
+  // survivor への配信はメールボックスに残るので、順に受け取って確かめる（#920）。
+  assert process.receive(survivor_session, 2000)
+    == Ok(room.ParticipantJoined(
+      room.Participant(doomed, "Doomed", True, room.Player),
+      2,
+    ))
 
   process.kill(doomed_pid)
 
-  // まず切断中として残る（同じ参加者として戻れる）。
-  wait.until(
-    fn() {
-      room.get_snapshot(subject)
-      == Ok([
-        room.Participant(survivor, "Survivor", True, room.Player),
-        room.Participant(doomed, "Doomed", False, room.Player),
-      ])
-    },
-    "死んだ接続の参加者が切断中になる",
-  )
+  // まず切断中になる（同じ参加者として戻れる）。
+  assert process.receive(survivor_session, 2000)
+    == Ok(room.ParticipantDisconnected(doomed, 3))
 
   // 猶予が切れると、死んだ接続の参加者だけが消え、room 自体は生きている。
-  wait.until(
-    fn() {
-      room.get_snapshot(subject)
-      == Ok([room.Participant(survivor, "Survivor", True, room.Player)])
-    },
-    "死んだ接続の参加者が片付く",
-  )
+  assert process.receive(survivor_session, 2000)
+    == Ok(room.ParticipantLeft(doomed, 4))
+  assert room.get_snapshot(subject)
+    == Ok([room.Participant(survivor, "Survivor", True, room.Player)])
 }
 
 /// 同一物理接続がタイムアウト後に再joinしても、接続が死ねば両方の
