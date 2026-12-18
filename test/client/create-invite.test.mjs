@@ -480,6 +480,51 @@ test("サーバが受け付けない長さの部屋コードは招待として�
   }
 });
 
+for (const [label, pathname] of [
+  ["長すぎる部屋コード", `/r/${"A".repeat(65)}`],
+  ["空白だけの部屋コード", "/r/%20"],
+  ["壊れた percent-encoding", "/r/%E0%A4%A"],
+]) {
+  test(`無効な招待（${label}）では保存済みの部屋に自動で戻らない（#929）`, () => {
+    const storage = {
+      [RESUME_KEY]: JSON.stringify({
+        room_id: CODE,
+        display_name: "N",
+        room_instance_id: INSTANCE,
+        resume_token: RESUME_TOKEN,
+      }),
+    };
+    const client = startClient({ pathname, storage });
+    try {
+      assert.equal(client.sockets.length, 0);
+      assert.notEqual(client.node("room-label").hidden, true);
+      assert.notEqual(client.node("create-form").hidden, true);
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
+test("トップページでは保存した参加に自動で戻る", () => {
+  const storage = {
+    [RESUME_KEY]: JSON.stringify({
+      room_id: CODE,
+      display_name: "N",
+      room_instance_id: INSTANCE,
+      resume_token: RESUME_TOKEN,
+    }),
+  };
+  const client = startClient({ pathname: "/", storage });
+  try {
+    assert.equal(client.sockets.length, 1);
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    assert.equal(JSON.parse(socket.sent[0]).type, "resume");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("前回の部屋が終了していたら、新しく作る導線を出す", () => {
   const storage = {
     [RESUME_KEY]: JSON.stringify({
