@@ -104,10 +104,10 @@ function extractBullets(text) {
 const fileCache = new Map();
 function readLines(relPath) {
   if (!fileCache.has(relPath)) {
-    fileCache.set(
-      relPath,
-      fs.readFileSync(path.join(repoRoot, relPath), "utf8").split("\n")
-    );
+    const lines = fs.readFileSync(path.join(repoRoot, relPath), "utf8").split("\n");
+    // 終端の改行が作る末尾の空要素は行ではない(実在する空行は残る)。
+    if (lines[lines.length - 1] === "") lines.pop();
+    fileCache.set(relPath, lines);
   }
   return fileCache.get(relPath);
 }
