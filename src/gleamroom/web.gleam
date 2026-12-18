@@ -830,6 +830,12 @@ pub fn index_html() -> String {
     return !isConnected && finishedExport !== null ? finishedExport.text : resultsText();
   }
 
+  // exportText() がどの部屋の内容を返すか。退出などで何も無ければ空文字。
+  function exportRoom() {
+    const retained = !isConnected && finishedExport !== null;
+    return normalizeRoomId((retained ? finishedExport.roomId : lastJoin?.roomId) ?? \"\");
+  }
+
   // 司会を渡せるのは接続中の参加者だけ（サーバも同じ条件で確かめる）。
   let transferCleared = false;
   let transferRunning = false;
@@ -1645,7 +1651,11 @@ pub fn index_html() -> String {
   copyResultsButton.addEventListener(\"click\", () => {
     const text = exportText();
     const room = lastJoin?.roomId ?? \"\";
+    // 応答までに結果欄の中身が別の部屋のものになったら触れない（#922）。
+    const target = exportRoom();
+    const stale = () => exportRoom() !== target;
     const fallback = () => {
+      if (stale()) return;
       // 非同期の拒否までに訂正が入りうるため、実行時点の表示で欄を更新する
       resultsTextEl.value = exportText();
       resultsTextEl.select?.();
