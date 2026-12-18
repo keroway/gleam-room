@@ -1517,13 +1517,18 @@ pub fn ending_the_session_freezes_the_final_players_test() {
   assert list.map(snapshot.participants, fn(p) { p.id }) == [host]
 }
 
+/// 上限は公開している仕様値（200問）で書き、定数のずれも検出する（#926）。
 pub fn questions_are_limited_per_session_test() {
   let #(state, host, _alice) = hosted_room()
-  let state = room.RoomState(..state, round_id: room.max_rounds)
-  let #(next, event) =
-    room.apply_command(state, room.NextQuestion(host, room.max_rounds))
+  let state = room.RoomState(..state, round_id: 199)
+  let #(last, accepted) =
+    room.apply_command(state, room.NextQuestion(host, 199))
+  let assert room.RoundReset(200, _) = accepted
+  assert last.round_id == 200
+
+  let #(next, event) = room.apply_command(last, room.NextQuestion(host, 200))
   assert event == room.CommandRejected(room.SessionFull)
-  assert next == state
+  assert next == last
 }
 
 pub fn the_host_role_moves_only_to_a_connected_player_test() {
@@ -2175,15 +2180,24 @@ pub fn a_score_stays_with_the_participant_who_left_test() {
   assert room.score(results, alice_again) == 0
 }
 
-/// 判定は会全体で上限まで。超えると session_full で拒否する。
+/// 判定は会全体で上限まで。超えると session_full で拒否する。上限は公開して
+/// いる仕様値（1000件）で書き、定数のずれも検出する（#926）。
 pub fn judgments_are_limited_per_session_test() {
-  let #(state, host, alice, _, _) = judging_room()
+  let #(state, host, alice, bob, _) = judging_room()
   let #(state, _) = room.apply_command(state, room.Buzz(alice, 1))
+  let #(state, _) = room.apply_command(state, room.Buzz(bob, 1))
   let filler = room.JudgmentRecord(1, alice, "Alice", room.Incorrect)
-  let full =
-    room.RoomState(..state, judgments: list.repeat(filler, room.max_judgments))
+  let state = room.RoomState(..state, judgments: list.repeat(filler, 999))
+
+  let #(full, accepted) =
+    room.apply_command(state, room.JudgeIncorrect(host, 1, alice))
+  let assert room.Judged(..) = accepted
+  assert list.length(full.judgments) == 1000
+
+  let #(full, _) = room.apply_command(full, room.NextCandidate(host, 1))
+  assert full.answerer == option.Some(bob)
   let #(same, rejected) =
-    room.apply_command(full, room.JudgeCorrect(host, 1, alice))
+    room.apply_command(full, room.JudgeCorrect(host, 1, bob))
   assert rejected == room.CommandRejected(room.SessionFull)
   assert same == full
 }
