@@ -102,6 +102,19 @@ test("レート制限で拒否された判定の再試行が成功したら、�
   }
 });
 
+test("上限超過で拒否された司会の要求には、200問と1000件の両方を案内する（#926）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asHost({ phase: "waiting" }));
+    client.click("next-question");
+    send(socket, reply(lastSent(socket, "next_question").request_id, error("session_full")));
+    assert.match(client.textOf("notice"), /200問/);
+    assert.match(client.textOf("notice"), /1000件/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("誤答の後は次の候補か受付し直しを選べ、次の候補が回答者になる", () => {
   const client = startClient();
   try {
