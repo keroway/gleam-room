@@ -808,6 +808,74 @@ test("コピーの拒否が別の部屋への切り替え後に届いたら、�
   }
 });
 
+function pendingCopyClient() {
+  const copy = { commands: [] };
+  copy.client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((_, reject) => {
+          copy.reject = async () => {
+            reject(new Error("denied"));
+            await new Promise((done) => setImmediate(done));
+          };
+        }),
+    },
+    execCommand: (command) => {
+      copy.commands.push(command);
+      return true;
+    },
+  });
+  return copy;
+}
+
+function finishRoom(client, roomId) {
+  client.submitJoin(roomId, "Alice");
+  const socket = client.latestSocket();
+  socket.handlers.open?.();
+  send(socket, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+  return socket;
+}
+
+test("別の部屋の終了後にその部屋がなくなっても、前の部屋のコピー拒否はその結果に触れない（#922）", async () => {
+  const copy = pendingCopyClient();
+  const { client } = copy;
+  try {
+    const first = finishRoom(client, "FIRST");
+    client.click("copy-results");
+    first.handlers.close?.();
+    const second = finishRoom(client, "SECOND");
+    second.handlers.close?.();
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    send(next, error("room_gone"));
+    await copy.reject();
+    assert.deepEqual(copy.commands, []);
+    assert.equal(client.node("results-text").selected, undefined);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("部屋がなくなった後に始めたコピーは、同じ部屋へ小文字で参加し直しても代替コピーする（#922）", async () => {
+  const copy = pendingCopyClient();
+  const { client } = copy;
+  try {
+    const first = finishRoom(client, "FIRST");
+    first.handlers.close?.();
+    client.runTimers();
+    const next = client.latestSocket();
+    next.handlers.open?.();
+    send(next, error("room_gone"));
+    client.click("copy-results");
+    client.submitJoin("first", "Alice");
+    await copy.reject();
+    assert.deepEqual(copy.commands, ["copy"]);
+  } finally {
+    client.dispose();
+  }
+});
+
 function finishAndDisconnect(client) {
   const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
   send(socket, phaseChanged(2, "finished"));
