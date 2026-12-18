@@ -49,6 +49,23 @@ test("範囲がファイル長を超える引用はエラー", () => {
   assert.match(r.err, /out of bounds/);
 });
 
+test("終端の改行は行数に数えない(#923)", () => {
+  const past = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:4-8`\n");
+  assert.equal(past.code, 1);
+  assert.match(past.err, /a\.gleam:4-8 out of bounds \(file has 7 lines\)/);
+  const noNewline = run(
+    { "src/a.gleam": FILE.trimEnd() },
+    "- `None` は `a.gleam:7`\n"
+  );
+  assert.equal(noNewline.code, 0, noNewline.err);
+  // 実在する末尾の空行は1行として残る。
+  const blank = run({ "src/a.gleam": FILE + "\n" }, "- `None` は `a.gleam:8`\n");
+  assert.equal(blank.code, 0, blank.err);
+  const empty = run({ "src/a.gleam": "" }, "- `None` は `a.gleam:1`\n");
+  assert.equal(empty.code, 1);
+  assert.match(empty.err, /out of bounds \(file has 0 lines\)/);
+});
+
 test("start > end の引用はエラー", () => {
   const r = run({ "src/a.gleam": FILE }, "- `alpha` は `a.gleam:3-1`\n");
   assert.equal(r.code, 1);
@@ -129,7 +146,7 @@ test("定義の途中から始まる・途中で終わる引用はエラー(#891
 });
 
 test("定義全体を含む引用と、定義の内側だけの引用は通る(#891)", () => {
-  const whole = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:4-8`\n");
+  const whole = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:4-7`\n");
   assert.equal(whole.code, 0, whole.err);
   const inside = run({ "src/a.gleam": FILE }, "- `beta` は `a.gleam:5-6`\n");
   assert.equal(inside.code, 0, inside.err);
