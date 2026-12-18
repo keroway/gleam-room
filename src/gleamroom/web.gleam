@@ -1645,7 +1645,12 @@ pub fn index_html() -> String {
   copyResultsButton.addEventListener(\"click\", () => {
     const text = exportText();
     const room = lastJoin?.roomId ?? \"\";
+    // 応答までに別の部屋へ移ったら、移動先の結果には触れない（#922）。退出して
+    // 結果が残っていない場合も同じ。部屋がなくなっただけなら残した結果をコピーする。
+    const stale = () =>
+      lastJoin ? lastJoin.roomId !== room : finishedExport === null;
     const fallback = () => {
+      if (stale()) return;
       // 非同期の拒否までに訂正が入りうるため、実行時点の表示で欄を更新する
       resultsTextEl.value = exportText();
       resultsTextEl.select?.();

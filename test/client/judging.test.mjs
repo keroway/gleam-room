@@ -770,6 +770,44 @@ test("コピーの完了が別の部屋への切り替え後に届いても、�
   }
 });
 
+test("コピーの拒否が別の部屋への切り替え後に届いたら、移動先の結果を選択もコピーもしない（#922）", async () => {
+  let rejectWrite;
+  const commands = [];
+  const client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((_, reject) => {
+          rejectWrite = reject;
+        }),
+    },
+    execCommand: (command) => {
+      commands.push(command);
+      return true;
+    },
+  });
+  try {
+    client.submitJoin("FIRST", "Alice");
+    const first = client.latestSocket();
+    first.handlers.open?.();
+    send(first, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    client.click("copy-results");
+    first.handlers.close?.();
+    client.submitJoin("SECOND", "Bob");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    send(second, asHost());
+    const before = client.node("results-text").value;
+    rejectWrite(new Error("denied"));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(commands, []);
+    assert.equal(client.node("results-text").selected, undefined);
+    assert.equal(client.node("results-text").value, before);
+    assert.equal(client.textOf("export-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
 function finishAndDisconnect(client) {
   const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
   send(socket, phaseChanged(2, "finished"));
