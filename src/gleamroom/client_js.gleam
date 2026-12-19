@@ -130,6 +130,8 @@ pub const shared =
     lastJoin = null;
     setConnected(false);
     resetRoomView();
+    // Poker のページは lang=\"en\" なので、日本語の文言には lang を付ける（#938）。
+    statusEl.setAttribute(\"lang\", \"ja\");
     statusEl.textContent = \"ページを再読み込みしてください\";
     statusEl.dataset.state = \"outdated\";
     joinButton.disabled = true;
@@ -275,6 +277,7 @@ pub const shared =
     const displayName = nameInput.value.trim();
     if (!roomId || !displayName) {
       log(\"room ID と display name を入力してください\");
+      statusEl.setAttribute(\"lang\", \"ja\");
       statusEl.textContent = \"部屋コードと名前を入力してください\";
       return;
     }
@@ -284,6 +287,7 @@ pub const shared =
     if (byteLength(roomId) > 64 || byteLength(displayName) > 64) {
       const problem = \"room ID・display name は UTF-8 で64バイト以内にしてください（マルチバイト文字は文字数より少なく入力してください）\";
       log(problem);
+      statusEl.setAttribute(\"lang\", \"ja\");
       statusEl.textContent = problem;
       return;
     }

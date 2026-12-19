@@ -12,7 +12,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const DEFAULT_MODULE_PATH = "src/gleamroom/web.gleam";
 const DEFAULT_FUNCTION_NAME = "index_html";
 
-function extractIndexHtml(
+export function extractIndexHtml(
   modulePath = DEFAULT_MODULE_PATH,
   functionName = DEFAULT_FUNCTION_NAME,
 ) {
