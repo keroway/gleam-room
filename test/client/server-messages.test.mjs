@@ -573,6 +573,50 @@ for (const [name, deliver] of [
   });
 }
 
+test("作成が client_outdated で拒否されたら作成欄を無効にし、再送しない（#928）", () => {
+  const client = startClient();
+  try {
+    client.submitCreate();
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    socket.handlers.message?.({
+      data: JSON.stringify({ type: "error", code: "client_outdated", message: "reload" }),
+    });
+    socket.handlers.close?.();
+
+    assert.equal(client.connectionState(), "outdated");
+    assert.ok(client.isDisabled("join"));
+    assert.ok(client.isDisabled("create"));
+    assert.ok(client.isDisabled("create-name"));
+    assert.equal(client.runTimers(), 0, "再接続を予約している");
+
+    client.submitCreate();
+    assert.equal(client.latestSocket(), socket, "古い版のまま作成を再送している");
+    assert.equal(client.node("status").textContent, "ページを再読み込みしてください");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("作成が room_unavailable で拒否されたら作成をやり直せる（#928）", () => {
+  const client = startClient();
+  try {
+    client.submitCreate();
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    socket.handlers.message?.({
+      data: JSON.stringify({ type: "error", code: "room_unavailable", message: "busy" }),
+    });
+
+    assert.ok(!client.isDisabled("create"));
+    assert.ok(!client.isDisabled("create-name"));
+    client.submitCreate();
+    assert.notEqual(client.latestSocket(), socket);
+  } finally {
+    client.dispose();
+  }
+});
+
 // sync 自体がレート制限で拒否されても取り直せる（#765 レビュー指摘）。
 // 拒否のまま待機し続けると、以後の欠番でも sync を送れず古い表示が残る。
 test("sync が rate_limited で拒否されたら間隔を広げて取り直し、上限で止める（#765）", () => {

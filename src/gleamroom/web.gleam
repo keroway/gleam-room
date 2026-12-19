@@ -412,6 +412,12 @@ pub fn index_html() -> String {
     }
   }
 
+  // 版が合わないページからは部屋も作らせない（#928）。
+  function handleOutdated() {
+    createButton.disabled = true;
+    createNameInput.disabled = true;
+  }
+
   // 接続できなかった・参加できなかった理由を画面に出す（#767）。ログを
   // 開かなくても分かるようにする。
   function showProblem(text) {
@@ -1733,6 +1739,7 @@ pub fn index_html() -> String {
   // までは自動再接続しない。送り直すと部屋が二重にできるため。
   createForm.addEventListener(\"submit\", (event) => {
     event.preventDefault();
+    if (statusEl.dataset.state === \"outdated\") return;
     if (socket) {
       log(\"already connecting or connected\");
       return;
