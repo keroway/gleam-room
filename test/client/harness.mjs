@@ -58,6 +58,9 @@ export function startClient({
       getAttribute(name) {
         return this.attributes[name] ?? null;
       },
+      removeAttribute(name) {
+        delete this.attributes[name];
+      },
       children,
       get firstElementChild() {
         return children[0] ?? null;

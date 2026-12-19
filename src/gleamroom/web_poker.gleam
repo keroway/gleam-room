@@ -50,7 +50,7 @@ pub fn poker_html() -> String {
     <label>Room <input id=\"room-id\" required autocomplete=\"off\" placeholder=\"ABCD\" maxlength=\"64\"></label>
     <label>Name <input id=\"display-name\" required autocomplete=\"off\" placeholder=\"Alice\" maxlength=\"64\"></label>
     <button type=\"submit\" id=\"join\">Join</button>
-    <span id=\"status\" data-state=\"disconnected\">disconnected</span>
+    <span id=\"status\" role=\"status\" aria-live=\"polite\" data-state=\"disconnected\">disconnected</span>
   </fieldset>
 </form>
 
@@ -322,6 +322,8 @@ pub fn poker_html() -> String {
   }
 
   function setConnected(connected) {
+    // 日本語の文言に付けた lang=\"ja\" を、英語表示に戻すときに外す（#938）。
+    statusEl.removeAttribute(\"lang\");
     statusEl.textContent = connected ? \"connected\" : \"disconnected\";
     statusEl.dataset.state = connected ? \"connected\" : \"disconnected\";
     joinButton.disabled = connected;
@@ -630,6 +632,7 @@ pub fn poker_html() -> String {
         if (handleConnectionError(message.code)) {
           // 拒否の理由を Join の横の状態欄に出す（#875, #901）。状態は disconnected のまま。
           if (Object.hasOwn(JOIN_PROBLEMS, message.code)) {
+            statusEl.setAttribute(\"lang\", \"ja\");
             statusEl.textContent = `${JOIN_PROBLEMS[message.code]}（disconnected）`;
           }
           break;
