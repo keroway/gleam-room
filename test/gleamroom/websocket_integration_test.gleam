@@ -824,6 +824,20 @@ pub fn ws_pings_do_not_consume_message_rate_budget_test() {
   tcp_close(socket)
 }
 
+/// 通常操作で枠を使い切った後でも、無料枠の `ping` 4回は `pong` を返し、
+/// 5回目は `rate_limited` になる（#934）。
+pub fn ws_free_pings_pass_after_budget_is_used_up_test() {
+  let port = start_server_with_heartbeat_interval(30_000)
+  let #(socket, buffer) = handshake(port, 50)
+
+  let buffer = reset_n_times_expecting(socket, buffer, 30, "not_joined")
+  let buffer = ping_n_times_without_delay(socket, buffer, 4)
+  send_client_message(socket, json.object([#("type", json.string("ping"))]))
+  let #(reply, _buffer) = recv_text_message(socket, buffer)
+  assert string.contains(reply, "\"code\":\"rate_limited\"")
+  tcp_close(socket)
+}
+
 /// 無料枠を超えた `ping` は通常のメッセージとして数えられ、`ping` の大量送信も
 /// `rate_limited` に行き着く（#764）。無料4回 + 計数30回の34回は `pong`、35回目が拒否。
 pub fn ws_ping_flood_is_rate_limited_test() {

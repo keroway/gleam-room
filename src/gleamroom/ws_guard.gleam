@@ -183,6 +183,24 @@ pub fn ping_outcome(pings_after_this: Int) -> PingOutcome {
   }
 }
 
+/// テキストフレーム用のレート判定。無料枠内の `ping` は、通常操作で枠を
+/// 使い切った後でも受理する（#934）。`ping` かどうかの判定にはデコードが要る
+/// ため、超過していて無料枠が残るときだけ `is_ping` を呼ぶ。
+pub fn text_rate_outcome(
+  count_after_this_message: Int,
+  pings_before_this: Int,
+  is_ping: fn() -> Bool,
+) -> MessageRateOutcome {
+  case message_rate_outcome(count_after_this_message) {
+    MessageRateAccepted -> MessageRateAccepted
+    MessageRateLimited ->
+      case ping_outcome(pings_before_this + 1) == PingFree && is_ping() {
+        True -> MessageRateAccepted
+        False -> MessageRateLimited
+      }
+  }
+}
+
 /// ログの中で同一 WebSocket 接続の open/close を突き合わせるための識別子。
 ///
 /// クライアントへは出さない内部ログ専用の値なので、接続プロセスの PID を

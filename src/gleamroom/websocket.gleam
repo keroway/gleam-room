@@ -19,7 +19,7 @@ import gleamroom/ws_guard.{
   frame_size_outcome, frame_size_outcome_for_byte_size,
   frame_too_large_code_and_message, heartbeat_outcome, message_rate_outcome,
   new_participant_id, origin_allowed, ping_outcome,
-  rate_limited_code_and_message,
+  rate_limited_code_and_message, text_rate_outcome,
 }
 import logging
 import mist.{
@@ -320,7 +320,13 @@ fn handle_text(
       mist.stop_abnormal(code)
     }
     FrameSizeAccepted ->
-      case message_rate_outcome(state.messages_since_heartbeat) {
+      case
+        text_rate_outcome(
+          state.messages_since_heartbeat,
+          state.pings_since_heartbeat,
+          fn() { protocol.decode_client_message(text) == Ok(protocol.Ping) },
+        )
+      {
         MessageRateLimited -> {
           logging.log(
             logging.Info,
