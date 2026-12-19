@@ -385,7 +385,7 @@ Display: no token, no grace. A disconnected display simply re-attaches
 
 | Limit | Value | Notes |
 |---|---|---|
-| participants (Players, including those within grace) | 64 | existing `max_participants` |
+| participant list (the host and Players, including those within grace; one place is the host's, so at most 63 Players) | 64 | existing `max_participants`. The host's place stays reserved while the host is off the list (see "As implemented in #768"), so a `join` is then rejected `room_full` with 63 listed. A player whose grace ran out no longer counts |
 | Displays per room | 8 | #768: `room.max_displays`; the 9th `watch` is answered `displays_full` |
 | participants tracked per room instance (including departed) | 128 | #766: the oldest departed entries are dropped first, so joining is never blocked; bounds departed players kept for scores |
 | questions (`RoundId`) per session | 200 | `room.max_rounds` (#768); `NextQuestion` beyond it is rejected `session_full` |
