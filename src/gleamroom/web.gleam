@@ -1806,7 +1806,10 @@ pub fn index_html() -> String {
 
   // 再読み込み・タブの復元では、保存した参加に自動で戻る（#766）。別の部屋の
   // 招待を開いたときは戻らない（名前を入れて参加すれば新しい参加になる）。
-  const savedParticipation = loadResume();
+  // コードが無効な招待パスもトップページとは区別し、戻らない（#929）。
+  const isInvalidInvite =
+    invitedRoom === null && pathSegments.length === 2 && pathSegments[0] === \"r\";
+  const savedParticipation = isInvalidInvite ? null : loadResume();
   if (
     savedParticipation &&
     (invitedRoom === null || invitedRoom === savedParticipation.room_id)
