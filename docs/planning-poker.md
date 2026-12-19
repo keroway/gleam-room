@@ -69,8 +69,10 @@ points any further generalization should be judged against.
 
 ### Reveal
 
-- Any connected participant can request reveal (no host role for the MVP,
-  matching the buzzer's reset authorization stance).
+- Any connected participant can request reveal (Planning Poker has no host
+  role). The buzzer MVP let anyone reset in the same way; the current buzzer
+  gives its round controls to a host (#768, see "Differences from the
+  buzzer" below).
 - Reveal transitions the room from `Voting` to `Revealed`.
 - On reveal, the room broadcasts every participant's vote, including
   participants who did not vote (represented explicitly, not omitted).
@@ -87,8 +89,10 @@ points any further generalization should be judged against.
 
 - A reset clears all cast votes and returns the room to `Voting`, regardless
   of whether it was called from `Voting` or `Revealed`.
-- No authenticated host privileges are required for the MVP, matching the
-  buzzer's stance in `docs/mvp.md`.
+- Any connected participant can reset; no host privileges are required. The
+  buzzer MVP took the same stance, but the current buzzer has no
+  anyone-may-reset command: only its host can move to the next question (see
+  "Host, players and displays" in [`docs/mvp.md`](mvp.md)).
 
 ### Reconnect
 
@@ -233,11 +237,14 @@ different second application, not a relabeled buzzer:
 - **Vote changes before reveal.** The buzzer accepts at most one buzz per
   round per participant; Planning Poker allows unlimited re-votes while
   `Voting`.
-- **Explicit two-phase round state (`Voting` / `Revealed`).** The buzzer has
-  an implicit "open round" with no separate reveal step — reset is its only
-  phase transition. Planning Poker's domain state must model phase
-  explicitly and reject/allow commands based on it (`vote` only in `Voting`;
-  `reveal` is idempotent in `Revealed`).
+- **Two-phase round state (`Voting` / `Revealed`) driven by any
+  participant.** Planning Poker's domain state models phase explicitly and
+  rejects/allows commands based on it (`vote` only in `Voting`; `reveal` is
+  idempotent in `Revealed`). The buzzer MVP, by contrast, had an implicit
+  "open round" whose only transition was a reset anyone could send. The
+  current buzzer also models phase explicitly, with four phases (`waiting` /
+  `open` / `locked` / `finished`) controlled by a host (#768, #769; see
+  [`docs/buzzer-session.md`](buzzer-session.md#roles-and-permissions)).
 
 ## Health check
 
