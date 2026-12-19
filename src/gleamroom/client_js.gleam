@@ -21,7 +21,9 @@
 /// It may also declare `function handleReconnectGiveUp()`, called when the
 /// automatic reconnect attempts are used up (`lastJoin` is still set), and
 /// `function keepViewOnClose()`, called when the current socket closes; return
-/// true to leave the room view as it is and not reconnect (#898).
+/// true to leave the room view as it is and not reconnect (#898), and
+/// `function handleOutdated()`, called when the page is too old for the server,
+/// to disable any other way of connecting than the join button (#928).
 /// The test extractor (`test/client/extract.mjs`) resolves the same
 /// concatenation, so the client JS tests exercise the spliced result.
 pub const shared =
@@ -131,6 +133,7 @@ pub const shared =
     statusEl.textContent = \"ページを再読み込みしてください\";
     statusEl.dataset.state = \"outdated\";
     joinButton.disabled = true;
+    if (typeof handleOutdated === \"function\") handleOutdated();
     log(\"このページは古い版です。ページを再読み込みしてください\");
   }
 
