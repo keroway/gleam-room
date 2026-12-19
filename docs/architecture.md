@@ -115,6 +115,12 @@ basic abuse limits (see the error code table in
 - A per-connection text frame size cap (`max_text_frame_bytes` in
   `src/gleamroom/ws_guard.gleam`, shared by `websocket.gleam` and
   `poker_websocket.gleam`), returning `frame_too_large`.
+- WebSocket compression (`permessage-deflate`) is not accepted on `/ws` or
+  `/poker/ws` (`without_websocket_extensions` in `src/gleamroom/ws_guard.gleam`
+  clears `Sec-WebSocket-Extensions` before the upgrade). mist inflates a
+  compressed frame with no output limit before the handler runs, so the frame
+  size cap above would apply only after the memory was already allocated.
+  Server-to-client messages are therefore uncompressed too.
 - A per-connection message rate limit within a heartbeat window
   (`max_messages_per_heartbeat_window` in `src/gleamroom/ws_guard.gleam`,
   shared by `websocket.gleam` and `poker_websocket.gleam`), returning
