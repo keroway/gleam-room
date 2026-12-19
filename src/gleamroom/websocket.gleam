@@ -19,7 +19,7 @@ import gleamroom/ws_guard.{
   frame_size_outcome, frame_size_outcome_for_byte_size,
   frame_too_large_code_and_message, heartbeat_outcome, message_rate_outcome,
   new_participant_id, origin_allowed, ping_outcome,
-  rate_limited_code_and_message, text_rate_outcome,
+  rate_limited_code_and_message, text_rate_outcome, without_websocket_extensions,
 }
 import logging
 import mist.{
@@ -107,7 +107,7 @@ pub fn upgrade_with_heartbeat_interval(
   case origin_allowed(req) {
     True ->
       mist.websocket(
-        request: req,
+        request: without_websocket_extensions(req),
         handler: handle_message,
         on_init: fn(_connection) {
           on_init(registry_subject, heartbeat_interval_ms)

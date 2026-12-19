@@ -578,6 +578,35 @@ pub fn ws_rejects_origin_mismatch_test() {
 
 /// `/ws` へ生ソケットで接続し、RFC 6455 ハンドシェイクを成立させる。
 /// サーバはまだ listen していないことがあるので、接続自体もリトライする。
+/// permessage-deflate を申し出ても受け入れない（#940）。受け入れると圧縮
+/// フレームがサイズ上限の判定前に全量展開される。
+pub fn ws_handshake_does_not_accept_permessage_deflate_test() {
+  let port = start_buzzer_server()
+  let socket = connect_with_retry(port, 50)
+  let request =
+    "GET /ws HTTP/1.1\r\n"
+    <> "Host: 127.0.0.1:"
+    <> int.to_string(port)
+    <> "\r\n"
+    <> "Upgrade: websocket\r\n"
+    <> "Connection: Upgrade\r\n"
+    <> "Sec-WebSocket-Key: "
+    <> ws.make_client_key()
+    <> "\r\n"
+    <> "Sec-WebSocket-Version: 13\r\n"
+    <> "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n"
+    <> "\r\n"
+  let assert Ok(Nil) = tcp_send(socket, bit_array.from_string(request))
+
+  let #(header_text, _leftover) = read_response_headers(socket, <<>>)
+  assert string.starts_with(header_text, "HTTP/1.1 101")
+  assert !string.contains(
+    string.lowercase(header_text),
+    "sec-websocket-extensions",
+  )
+  tcp_close(socket)
+}
+
 fn handshake(port: Int, attempts_remaining: Int) -> #(TcpSocket, BitArray) {
   upgrade(connect_with_retry(port, attempts_remaining), port)
 }

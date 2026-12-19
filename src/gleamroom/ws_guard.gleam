@@ -67,6 +67,14 @@ pub fn origin_header_allowed(
   }
 }
 
+/// upgrade の前に `sec-websocket-extensions` を空にして、permessage-deflate を
+/// 受け入れないようにする（#940）。mist（gramps）は圧縮フレームを出力上限なしで
+/// 展開してからハンドラに渡すため、受け入れると `max_text_frame_bytes` の判定より
+/// 前に大きなメモリを確保させられる。
+pub fn without_websocket_extensions(req: Request(body)) -> Request(body) {
+  request.set_header(req, "sec-websocket-extensions", "")
+}
+
 /// ハートビート tick 到達時の判定結果。
 pub type HeartbeatOutcome {
   /// 前回の tick 以降、クライアントから何も届かなかった。接続を閉じる。
