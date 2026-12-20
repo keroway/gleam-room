@@ -567,8 +567,12 @@ pub fn poker_html() -> String {
         }
         if (ownRevealSent) {
           ownRevealedCount++;
-          const seen = JSON.stringify(message.votes);
-          if (!ownRevealSeen.includes(seen)) ownRevealSeen.push(seen);
+          // 内容の履歴は round_id の無い旧サーバー用。番号付き通知は番号で旧ラウンドを
+          // 判別できるので蓄積しない（#945）。
+          if (typeof message.round_id !== \"number\") {
+            const seen = JSON.stringify(message.votes);
+            if (!ownRevealSeen.includes(seen)) ownRevealSeen.push(seen);
+          }
           // revealed を受けたので reveal は受理済み。以後の rate_limited を reveal への拒否と
           // 取り違えないよう戻し先を捨てる（#726）。
           // 未応答の再送が複数あるときは、到着数から確実に受理済みと言える件数
