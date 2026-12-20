@@ -599,6 +599,10 @@ pub fn index_html() -> String {
         if (selfRole === \"host\" && buzzes.length > 0) {
           return \"受付中（次の候補はいません。「受付を止める」とこの問題は終わります）\";
         }
+        // 押順が残る押下済みの参加者には、無効なボタンを押すよう案内しない。
+        if (selfRole === \"player\" && hasBuzzed()) {
+          return \"受付中（あなたは押下済みです）\";
+        }
         return selfRole === \"player\" ? \"受付中：BUZZ を押してください\" : \"受付中\";
       case \"locked\":
         if (answererId === null) {
