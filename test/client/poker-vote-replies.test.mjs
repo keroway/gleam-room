@@ -168,10 +168,10 @@ test("#695: a vote echo arriving after reset does not restore the voted mark", (
     receive({ type: "vote_reply", request_id: resetId, result: { type: "round_reset" } });
     receive({ type: "vote_registered", participant_id: "p1" });
     receive({ type: "round_reset" });
-    assert.deepEqual(client.childTextContents("participants"), ["Alice", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)", "Bob (not voted)"]);
     // a legitimate vote in the new round still marks the participant
     reply(vote("5"));
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)", "Bob (not voted)"]);
   } finally { client.dispose(); }
 });
 
@@ -187,12 +187,12 @@ test("#732: two success replies before their echoes do not let a late echo resto
     receive({ type: "vote_reply", request_id: resetId, result: { type: "round_reset" } });
     receive({ type: "vote_registered", participant_id: "p1" });
     receive({ type: "vote_registered", participant_id: "p1" });
-    assert.deepEqual(client.childTextContents("participants"), ["Alice", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)", "Bob (not voted)"]);
     receive({ type: "round_reset" });
-    assert.deepEqual(client.childTextContents("participants"), ["Alice", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)", "Bob (not voted)"]);
     // a legitimate vote in the new round still marks the participant
     reply(vote("5"));
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)", "Bob (not voted)"]);
   } finally { client.dispose(); }
 });
 
@@ -209,7 +209,7 @@ test("#692: a stale revealed echo after reset does not restore the old result", 
     receive({ type: "round_reset" });
     assert.equal(client.isDisabled("card-8"), false);
     assert.deepEqual(client.childTextContents("votes"), []);
-    assert.deepEqual(client.childTextContents("participants"), ["Alice", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)", "Bob (not voted)"]);
     // a genuine reveal in the new round (different content) still applies
     receive({ type: "revealed", votes: [{ participant_id: "p2", display_name: "Bob", value: "5" }] });
     assert.ok(client.childTextContents("votes").some((t) => t.includes("5")));
@@ -562,6 +562,6 @@ test("#693: a success reply for a vote evicted at the 65th vote keeps the select
         result: { type: "error", code: "rate_limited", message: "Too many messages. Please slow down." } });
     }
     selected(client, "8");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)", "Bob (not voted)"]);
   } finally { client.dispose(); }
 });

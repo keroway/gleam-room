@@ -44,7 +44,7 @@ test("participant_joined は participants に追加されログに残る", () =>
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "participants 要素に Alice が描画されていない",
     );
   } finally {
@@ -139,7 +139,7 @@ test("reveal後にparticipant_leftを受信すると、退出者の投票も結�
       data: JSON.stringify({ type: "participant_left", participant_id: "p2" }),
     });
 
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)"]);
     assert.deepEqual(
       client.childTextContents("votes"),
       ["Alice: 5"],
@@ -167,7 +167,7 @@ test("reveal後にparticipant_joinedを受信すると、入室者の未投票�
     // 同じイベントが重複しても行は増えない。
     socket.handlers.message?.({ data: joined });
 
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)", "Bob (not voted)"]);
     assert.deepEqual(client.childTextContents("votes"), ["Alice: 5", "Bob: (no vote)"]);
 
     socket.handlers.message?.({
@@ -190,7 +190,7 @@ test("Voting中にparticipant_joinedを受信しても、結果一覧には行�
       }),
     });
 
-    assert.deepEqual(client.childTextContents("participants"), ["Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Bob (not voted)"]);
     assert.deepEqual(client.childTextContents("votes"), []);
   } finally {
     client.dispose();
@@ -218,7 +218,7 @@ test("participant_joined の display_name が欠落・null・数値だと、part
         client.logs.some((line) => line.includes("participant_joined message missing expected fields")),
         "形状不正を示すログが残っていない",
       );
-      assert.deepEqual(client.childTextContents("participants"), ["Alice"]);
+      assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)"]);
       assert.deepEqual(client.childTextContents("votes"), ["Alice: (no vote)"]);
     } finally {
       client.dispose();
@@ -244,7 +244,7 @@ test("participant_joined の has_voted が boolean でないと、participants �
         client.logs.some((line) => line.includes("participant_joined message missing expected fields")),
         "形状不正を示すログが残っていない",
       );
-      assert.deepEqual(client.childTextContents("participants"), ["Alice"]);
+      assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)"]);
     } finally {
       client.dispose();
     }
@@ -296,7 +296,7 @@ test("participant_left メッセージが妥当なJSONだが participant_id フ�
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "participant_id フィールド欠落なのに participants から削除されている",
     );
   } finally {
@@ -326,7 +326,7 @@ test("vote_registered はログに残るが、投票値そのものは送られ�
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice ✓"],
+      ["Alice (voted)"],
       "vote_registered 後に participants の投票済み表示が更新されていない",
     );
     assert.deepEqual(
@@ -355,7 +355,7 @@ test("vote_registered が未知の participant_id を受け取った場合、sil
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "未知の participant_id なのに既存 participant の表示が変わっている",
     );
   } finally {
@@ -379,7 +379,7 @@ test("vote_registered メッセージが妥当なJSONだが participant_id フ�
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "participant_id フィールド欠落なのに投票済み表示が更新されている",
     );
   } finally {
@@ -598,7 +598,7 @@ test("重複 round_reset の間に送った投票は、成功応答までカー�
     });
 
     assert.equal(client.getAttribute("card-8", "aria-pressed"), "true");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)"]);
   } finally {
     client.dispose();
   }
@@ -622,7 +622,7 @@ test("reset 送信後・直接応答前に送った投票は、reset 成功応�
       data: JSON.stringify({ type: "vote_registered", participant_id: "p1" }),
     });
     assert.equal(client.getAttribute("card-8", "aria-pressed"), "true");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)"]);
 
     socket.handlers.message?.({
       data: JSON.stringify({
@@ -652,7 +652,7 @@ test("reset が rate_limited で拒否されても、後続の他参加者の ro
     socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset" }) });
 
     assert.equal(client.getAttribute("card-8", "aria-pressed"), "false");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)"]);
   } finally {
     client.dispose();
   }
@@ -677,7 +677,7 @@ test("reset を応答前に2回送っても、自己エコー4通が新ラウン
     replyToLast(socket, { type: "vote_registered", participant_id: "p1" }, vote);
 
     assert.equal(client.getAttribute("card-8", "aria-pressed"), "true");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice ✓"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)"]);
   } finally {
     client.dispose();
   }
@@ -738,7 +738,7 @@ test("初回応答前に reset が上限を超えて捨てられても、その�
       });
 
       assert.equal(client.getAttribute("card-8", "aria-pressed"), "true", `resets=${resets}`);
-      assert.deepEqual(client.childTextContents("participants"), ["Alice ✓"]);
+      assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)"]);
     } finally {
       client.dispose();
     }
@@ -764,7 +764,7 @@ test("reset の拒否前に vote を送っても、受理済み投票は後続�
     socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset" }) });
 
     assert.equal(client.getAttribute("card-8", "aria-pressed"), "false");
-    assert.deepEqual(client.childTextContents("participants"), ["Alice"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (not voted)"]);
   } finally {
     client.dispose();
   }
@@ -805,12 +805,12 @@ test("同名の参加者は参加者一覧と公開結果で同じ番号付き�
       { participant_id: "p2", display_name: "Alice", has_voted: false },
       { participant_id: "p3", display_name: "Bob", has_voted: false },
     ]);
-    assert.deepEqual(client.childTextContents("participants"), ["Alice (1)", "Alice (2)", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (1) (not voted)", "Alice (2) (not voted)", "Bob (not voted)"]);
 
     socket.handlers.message?.({
       data: JSON.stringify({ type: "vote_registered", participant_id: "p2" }),
     });
-    assert.deepEqual(client.childTextContents("participants"), ["Alice (1)", "Alice (2) ✓", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Alice (1) (not voted)", "Alice (2) (voted)", "Bob (not voted)"]);
 
     socket.handlers.message?.({
       data: JSON.stringify({
@@ -845,9 +845,9 @@ test("番号付きラベルと同じ表示名の参加者がいるときは、�
       people.map((p) => ({ ...p, has_voted: false })),
     );
     assert.deepEqual(client.childTextContents("participants"), [
-      "Alice (2)",
-      "Alice (3)",
-      "Alice (1)",
+      "Alice (2) (not voted)",
+      "Alice (3) (not voted)",
+      "Alice (1) (not voted)",
     ]);
 
     socket.handlers.message?.({
@@ -956,7 +956,7 @@ test("未知の message.type はエラーにせずログに残す（#440: プロ
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "未知メッセージで既存の participants 描画が壊れている",
     );
   } finally {
@@ -1197,9 +1197,32 @@ test("already_joined エラーはログに残るが接続状態・participants�
     assert.equal(client.connectionState(), "connected");
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice (not voted)"],
       "already_joined で既存の participants 描画が壊れている",
     );
+  } finally {
+    client.dispose();
+  }
+});
+
+test("名前末尾が「✓」の未投票者と投票済みの参加者を一覧で区別でき、resetで両名とも未投票になる（#943）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: true },
+      { participant_id: "p2", display_name: "Alice ✓", has_voted: false },
+    ]);
+    assert.deepEqual(client.childTextContents("participants"), [
+      "Alice (voted)",
+      "Alice ✓ (not voted)",
+    ]);
+
+    socket.handlers.message?.({ data: JSON.stringify({ type: "round_reset" }) });
+
+    assert.deepEqual(client.childTextContents("participants"), [
+      "Alice (not voted)",
+      "Alice ✓ (not voted)",
+    ]);
   } finally {
     client.dispose();
   }
