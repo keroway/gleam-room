@@ -581,6 +581,36 @@ for (const [name, reset] of [
   });
 }
 
+test("round_id 付きの異なる公開結果は内容比較の履歴に蓄積されず、最新結果は反映される（#945）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: true },
+    ]);
+    const receive = (message) =>
+      socket.handlers.message?.({ data: JSON.stringify(message) });
+    const votes = (value) => [{ participant_id: "p1", display_name: "Alice", value }];
+    // 到着数が期待数に届かないよう複数回送り、reset 時に旧エコーの除外が働くようにする。
+    client.click("reveal");
+    client.click("reveal");
+    client.click("reveal");
+    receive({ type: "revealed", round_id: 1, votes: votes("3") });
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 3"]);
+    receive({ type: "revealed", round_id: 1, votes: votes("5") });
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"]);
+    receive({ type: "round_reset", round_id: 2 });
+
+    // 履歴は外から読めないので、番号なし通知の除外対象で観測する。
+    // reset 時点の結果（5）は除外され、それより前の結果（3）は残っていない。
+    receive({ type: "revealed", votes: votes("5") });
+    assert.deepEqual(client.childTextContents("votes"), []);
+    receive({ type: "revealed", votes: votes("3") });
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 3"]);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("重複 round_reset の間に送った投票は、成功応答までカード選択が維持される（#677）", () => {
   const client = startClient(POKER_MODULE);
   try {
