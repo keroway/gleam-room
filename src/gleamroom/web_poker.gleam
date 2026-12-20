@@ -373,7 +373,8 @@ pub fn poker_html() -> String {
       ...[...participants.values()].map((p) => {
         const li = document.createElement(\"li\");
         const label = labels.get(p.participant_id) ?? p.display_name;
-        li.textContent = p.has_voted ? `${label} ✓` : label;
+        // 全行に状態を付け、名前の末尾が何であっても状態を読み違えないようにする（#943）。
+        li.textContent = `${label} ${p.has_voted ? \"(voted)\" : \"(not voted)\"}`;
         return li;
       }),
     );
