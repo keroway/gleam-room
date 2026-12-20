@@ -376,6 +376,38 @@ test("誤答済みの参加者が司会を返しても、押せると案内し�
   }
 });
 
+test("押下済みの参加者が司会を経て戻っても、受付中に BUZZ を押すよう案内しない（#948）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAs(client, asPlayer("alice"));
+    send(socket, buzzAccepted(2, { participantId: "alice", displayName: "Alice" }));
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 3, from: "host", to: "alice" });
+    // 候補が尽きたので、押順を保持したまま受付中に戻る。
+    send(socket, phaseChanged(4, "open"));
+    send(socket, { type: "host_transferred", room_instance_id: "inst-1", revision: 5, from: "alice", to: "host" });
+    assert.equal(client.isDisabled("buzz"), true, "押下済みなのに押せる");
+    assert.doesNotMatch(client.textOf("phase"), /BUZZ を押してください/);
+    assert.match(client.textOf("phase"), /押下済み/);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("自分の押順が残る受付中の state は、押下済みと案内してボタンを無効にする（#948）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asPlayer("alice", { buzzes: [{ participant_id: "alice", display_name: "Alice", position: 1 }] }),
+    );
+    assert.equal(client.isDisabled("buzz"), true);
+    assert.doesNotMatch(client.textOf("phase"), /BUZZ を押してください/);
+    assert.match(client.textOf("phase"), /押下済み/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("順位は同点を同じ順位にし、退出した人の得点も判定時の名前で残す", () => {
   const client = startClient();
   try {
