@@ -66,6 +66,10 @@ BIND=0.0.0.0 PORT=4000 gleam run   # foreground; logs go to the terminal
   reach, not `localhost`.
 - **No access control.** Anyone who can reach the server can create rooms.
   Rooms are limited by `MAX_ROOMS`; room codes are not secrets.
+- **No limit on incomplete WebSocket frames.** Anyone who can reach the server
+  can make it buffer a large unfinished frame
+  ([architecture](architecture.md#abuse-controls), #941). Resolve this before
+  offering a public URL.
 
 ## Trial environments
 
