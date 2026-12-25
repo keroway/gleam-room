@@ -132,6 +132,17 @@ basic abuse limits (see the error code table in
   each enforces this cap on its own room count, so the process-wide effective
   ceiling is up to 2x `MAX_ROOMS`.
 
+**Known gap (accepted while there is no public deployment, #941).** The frame
+size cap runs only once a whole frame has arrived. mist 6.0.3 / gramps 6.0.1
+keep the bytes of an incomplete frame in the connection process without any
+limit, so a client that declares a large frame and keeps sending can grow that
+process until the heartbeat closes the connection (up to about 60 s). Neither
+package offers a limit to configure. Upstream proposals exist
+([mist #92](https://github.com/rawhat/mist/pull/92),
+[gramps #11](https://github.com/rawhat/gramps/pull/11)). Before exposing the
+server publicly, either adopt a release with such a limit or enforce a
+WebSocket frame size limit in a front proxy.
+
 These are deliberately simple, in-process limits, not the broader compliance
 features (e.g. audit logging, IP-based blocking, regulatory certifications)
 listed as deferred below.
