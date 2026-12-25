@@ -14,14 +14,14 @@ header "Referrer-Policy" == "no-referrer"
 body contains "部屋を作る"
 
 # 招待 URL は同じページを返す。部屋の有無はここでは見ない（無ければ参加時に
-# room_not_found）。ページに token は埋め込まれていない。
+# room_not_found）。ページが `/` と同一で、部屋固有の情報を含まないことは
+# routing_test.gleam が CI で確かめる。
 GET {{base}}/r/K7M2QX
 HTTP 200
 [Asserts]
 header "Content-Type" == "text/html; charset=utf-8"
 header "Referrer-Policy" == "no-referrer"
 body contains "部屋を作る"
-body not contains "resume-secret"
 
 HEAD {{base}}/r/K7M2QX
 HTTP 200
