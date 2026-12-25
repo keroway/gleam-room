@@ -181,6 +181,7 @@ pub fn poker_html() -> String {
     confirmedVoteId = 0;
   }
 
+  // keepAfterId より後の未応答票は新ラウンドの票として残す。0 なら全て残す（#688）。
   // 自分の reset の成功応答では、reset 送信より後に送った未応答票（id が
   // keepAfterId 超）は新ラウンドの票なので残す。サーバーは reset の後に処理して
   // vote_registered を返すため、消すと選択表示が復元されない（#683）。
@@ -627,7 +628,10 @@ pub fn poker_html() -> String {
         if (alreadyReset) {
           break;
         }
-        applyRoundReset();
+        // round_id を送るサーバーは、票より前に処理した配信をその票の直接応答より先に
+        // 届ける（#908）。まだ応答の無い票は reset の後に処理される新ラウンドの票なので
+        // 残す（#688）。番号の無い旧サーバーは順序を保証しないので従来どおり捨てる。
+        applyRoundReset(typeof message.round_id === \"number\" ? 0 : Infinity);
         break;
       }
       case \"error\":
