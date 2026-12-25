@@ -181,6 +181,11 @@ new round's number. The browser ignores a `revealed` whose `round_id` is older
 than the latest one it has seen, so two rounds with identical results (for
 example, nobody voted) are still told apart (#910).
 
+Because of that delivery order, a vote still unanswered when another
+participant's `round_reset` arrives was handled after the reset. The browser
+keeps its selection and lets the direct reply settle it (#688). A `round_reset`
+without `round_id` (older servers) still clears unanswered votes.
+
 The browser settles only the matching pending vote. Selection reflects the
 newest pending vote newer than the last accepted vote, or that accepted vote
 when none remains. Duplicate/unknown replies and replies from before a
