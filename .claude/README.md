@@ -39,11 +39,14 @@
 `hooks/post-stop-check.sh` は、次のいずれかのファイルが変わったターンでのみ
 `just check`（`justfile` 参照）を実行する:
 
-`src/*.gleam` / `test/*.gleam` / `gleam.toml` / `manifest.toml` /
-`test/client/*.test.mjs` / `test/client/harness.mjs` / `test/client/extract.mjs`
+`src/` / `test/` / `scripts/` 配下のすべて、`gleam.toml` / `manifest.toml` /
+`docs/duplication-inventory.md` / `justfile` / `hooks/post-stop-check.sh` 自身
+
+（以前は `test/client/*.test.mjs` のようにファイル単位で列挙していたが、共有ヘルパー・
+fixture・Erlang FFI の追加に追従できず漏れたため、ディレクトリ単位にした。#890）
 
 （bash の `case` パターンは（ファイルグロブと違い）`*` が `/` をまたいでマッチするため、
-`src/*.gleam` だけで `src/gleamroom/web.gleam` / `web_poker.gleam` のようなネストした
+`src/*` だけで `src/gleamroom/web.gleam` / `web_poker.gleam` のようなネストした
 ファイルも正しく拾える。#499 はこの挙動を誤認した報告で、実際には検知漏れはなかった）
 
 以前は「Gleam側の変更なら format/build/test」「client JS側の変更なら node --test」と
