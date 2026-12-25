@@ -565,3 +565,43 @@ test("#693: a success reply for a vote evicted at the 65th vote keeps the select
     assert.deepEqual(client.childTextContents("participants"), ["Alice (voted)", "Bob (not voted)"]);
   } finally { client.dispose(); }
 });
+
+test("#688: a vote answered after another participant's numbered reset keeps its selection", () => {
+  const { client, vote, reply, receive } = setup();
+  try {
+    reply(vote("5"));
+    receive({ type: "vote_registered", participant_id: "p1" });
+    const crossed = vote("8");
+    receive({ type: "round_reset", round_id: 2 });
+    selected(client, "8");
+    reply(crossed);
+    receive({ type: "vote_registered", participant_id: "p1" });
+    selected(client, "8");
+    receive({ type: "revealed", round_id: 2, votes: [
+      { participant_id: "p1", display_name: "Alice", value: "8" },
+    ] });
+    selected(client, "8");
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 8"]);
+  } finally { client.dispose(); }
+});
+
+test("#688: a crossed vote that is rejected does not restore the previous round's card", () => {
+  const { client, vote, reply, receive } = setup();
+  try {
+    reply(vote("5"));
+    const crossed = vote("8");
+    receive({ type: "round_reset", round_id: 2 });
+    reply(crossed, false);
+    selected(client, null);
+  } finally { client.dispose(); }
+});
+
+test("#688: a vote answered before the numbered reset is cleared", () => {
+  const { client, vote, reply, receive } = setup();
+  try {
+    reply(vote("8"));
+    receive({ type: "round_reset", round_id: 2 });
+    receive({ type: "vote_registered", participant_id: "p1" });
+    selected(client, null);
+  } finally { client.dispose(); }
+});

@@ -219,6 +219,57 @@ pub fn poker_ws_reveal_after_other_reset_ends_revealed_test() {
   tcp_close(bob)
 }
 
+/// 上と同じ固定方法で、他参加者の Reset の後に処理された投票の直接応答が
+/// `round_reset` より後に届くことを確かめる。ブラウザはこの順序を根拠に、
+/// `round_reset` の時点で未応答の票を新ラウンドの票として残す（#688）。
+pub fn poker_ws_vote_after_other_reset_is_answered_after_reset_test() {
+  let assert Ok(registry_started) = registry.start()
+  let assert Ok(poker_registry_started) = poker_registry.start()
+  let poker_registry_subject = poker_registry_started.data
+  let assert Ok(#(port, _)) =
+    gleamroom.start_web_only_on_ephemeral_port(
+      registry_started.data,
+      poker_registry_subject,
+    )
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let _bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(_bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+
+  let assert Ok(room_subject) =
+    poker_registry.lookup(
+      poker_registry_subject,
+      poker_registry.room_id("HEARTBEAT"),
+    )
+  let assert Ok(room_pid) = process.subject_owner(room_subject)
+  suspend_process(room_pid)
+
+  send_client_message(bob, json.object([#("type", json.string("reset"))]))
+  wait.until(
+    fn() { message_queue_len(room_pid) == 1 },
+    "Bob の reset が room に届く",
+  )
+  send_raw_text_frame(
+    alice,
+    "{\"type\":\"vote\",\"value\":\"8\",\"request_id\":\"1\"}",
+  )
+  wait.until(
+    fn() { message_queue_len(room_pid) == 2 },
+    "Alice の vote が room に届く",
+  )
+  resume_process(room_pid)
+
+  let #(first, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert first == "{\"type\":\"round_reset\",\"round_id\":2}"
+  let #(reply, _) = recv_text_message(alice, alice_buffer)
+  assert string.contains(reply, "\"type\":\"vote_reply\",\"request_id\":\"1\"")
+  assert string.contains(reply, "\"type\":\"vote_registered\"")
+
+  tcp_close(alice)
+  tcp_close(bob)
+}
+
 /// `docs/planning-poker.md` の Reconnect 節が約束するとおり、Revealed 中に
 /// 新規 join した参加者は他参加者が `revealed` イベントで受け取ったのと
 /// 同じ投票値を `state.votes` から受け取る（#407）。
