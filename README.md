@@ -204,7 +204,8 @@ button falls back to selecting the URL and copying it the older way.
 
 `test/gleamroom/integration_test.gleam` automates part of this procedure
 against the Registry + Room actor boundary (without opening real sockets): room
-creation and joins (steps 1–2), buzz ordering (4–5), incorrect → next
+creation and joins (steps 1–2, except the unknown room code), buzz ordering
+(4–5), incorrect → next
 candidate → correct (6), the next question and correcting an earlier judgment
 (7), plus an explicit leave and rejoin. Run it with `gleam test`. It does not
 cover the screens (invite URL, QR code, display page, buttons), 「受付し直す」,
