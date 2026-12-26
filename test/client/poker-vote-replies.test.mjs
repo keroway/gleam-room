@@ -596,6 +596,35 @@ test("#688: a crossed vote that is rejected does not restore the previous round'
   } finally { client.dispose(); }
 });
 
+const roomBusy = { type: "error", code: "room_busy", message: "timeout" };
+for (const [name, invalid] of [
+  ["null", null],
+  ["a missing result", undefined],
+  ["an error without code", { type: "error", message: "timeout" }],
+  ["an error without message", { type: "error", code: "room_busy" }],
+  ["an unknown result type", { type: "unknown" }],
+]) {
+  // resets = 9 は最初の reset が追跡上限から外れた場合（evictedResets 側）。
+  for (const resets of [1, 9]) {
+    test(`#958: room_busy still applies after ${name} for reset (${resets} sent)`, () => {
+      const { client, receive, socket } = setup();
+      try {
+        for (let i = 0; i < resets; i++) client.click("reset");
+        const request_id = socket.sent.map((m) => JSON.parse(m))
+          .find((m) => m.type === "reset").request_id;
+        const logged = () => client.logs.filter((line) => line.includes("error [room_busy]: timeout")).length;
+        receive({ type: "vote_reply", request_id, result: invalid });
+        assert.notEqual(socket.readyState, socket.constructor.CLOSED);
+        receive({ type: "vote_reply", request_id, result: roomBusy });
+        assert.equal(socket.readyState, socket.constructor.CLOSED);
+        assert.equal(logged(), 1);
+        receive({ type: "vote_reply", request_id, result: roomBusy });
+        assert.equal(logged(), 1);
+      } finally { client.dispose(); }
+    });
+  }
+}
+
 test("#688: a vote answered before the numbered reset is cleared", () => {
   const { client, vote, reply, receive } = setup();
   try {

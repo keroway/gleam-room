@@ -221,14 +221,19 @@ pub fn poker_html() -> String {
     if (typeof roundId === \"number\") currentRound = Math.max(currentRound, roundId);
   }
 
+  function isResetResult(result) {
+    return !!result && (result.type === \"round_reset\" ||
+      (result.type === \"error\" &&
+        typeof result.code === \"string\" && typeof result.message === \"string\"));
+  }
+
   function applyResetReply(result, keepAfterId) {
-    if (result && result.type === \"round_reset\") {
+    if (result.type === \"round_reset\") {
       noteRound(result.round_id);
       // 直接応答の後に自己エコーの broadcast が1通続く。
       ownResetEchoes++;
       applyRoundReset(keepAfterId);
-    } else if (result && result.type === \"error\" &&
-        typeof result.code === \"string\" && typeof result.message === \"string\") {
+    } else {
       log(`error [${result.code}]: ${result.message}`);
       handleConnectionError(result.code);
     }
@@ -238,6 +243,8 @@ pub fn poker_html() -> String {
     const resetSource = pendingResets.has(message.request_id) ? pendingResets
       : evictedResets.has(message.request_id) ? evictedResets : null;
     if (resetSource) {
+      // 不正な応答で保留を消すと、後続の正しい room_busy を無視してしまう（#958）。
+      if (!isResetResult(message.result)) return;
       const keepAfterId = resetSource.get(message.request_id);
       resetSource.delete(message.request_id);
       correlatedReplies = true;
