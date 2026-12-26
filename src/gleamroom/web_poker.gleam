@@ -608,16 +608,21 @@ pub fn poker_html() -> String {
         break;
       }
       case \"round_reset\": {
+        // 番号が適用済み以下なら古いか重複した通知なので再適用しない（#957）。
+        const staleReset = typeof message.round_id === \"number\" &&
+          message.round_id <= currentRound;
         noteRound(message.round_id);
         // 同じ理由（#526）で round_reset も自己エコーが2回届く。自分の reset の
         // 直接応答（vote_reply）を受けるたびに ownResetEchoes を1つ積み、後続の
         // broadcast 1通をその分だけ捨てる: 状態が一致しなくても再適用すると、間に
         // 送った新ラウンドの未応答票を消してしまう（#677）。連続送信・拒否が
         // あっても、応答は request_id で個別に数えるので取り違えない（#681）。
-        if (ownResetEchoes > 0) {
+        // 適用済みより新しい番号は自己エコーではない（応答で番号を受けている）。
+        if (ownResetEchoes > 0 && (staleReset || typeof message.round_id !== \"number\")) {
           ownResetEchoes--;
           break;
         }
+        if (staleReset) break;
         // 自己エコーでなければ、リセット後の状態（voting フェーズ・votes 空・
         // 全員 has_voted=false）と現在の状態が既に一致しているかを冪等化キーにする。
         const alreadyReset =
