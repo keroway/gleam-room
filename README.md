@@ -202,9 +202,14 @@ LAN address (e.g. `http://192.168.1.10:4000/`) before creating the room. Over
 plain `http` on a LAN address the browser offers no clipboard API; the copy
 button falls back to selecting the URL and copying it the older way.
 
-`test/gleamroom/integration_test.gleam` automates this same scenario against
-the Registry + Room actor boundary (without opening real sockets); run it
-with `gleam test`.
+`test/gleamroom/integration_test.gleam` automates part of this procedure
+against the Registry + Room actor boundary (without opening real sockets): room
+creation and joins (steps 1–2), buzz ordering (4–5), incorrect → next
+candidate → correct (6), the next question and correcting an earlier judgment
+(7), plus an explicit leave and rejoin. Run it with `gleam test`. It does not
+cover the screens (invite URL, QR code, display page, buttons), 「受付し直す」,
+disconnect/resume, host transfer, ending the session, or CSV download and copy
+(steps 3 and 8–11); check those by hand.
 
 `test/http/buzzer-invite.hurl` checks the page routes, including the invite
 URL, against a running server:
@@ -261,8 +266,9 @@ sockets); run it with `gleam test`.
    [`docs/mvp.md`](docs/mvp.md) (room create/join, multiple WebSocket
    clients, join/leave notifications, buzzer input with server-side
    ordering, round reset, basic reconnect) is implemented and covered by
-   `gleam test` (`test/gleamroom/integration_test.gleam` automates the
-   [acceptance scenario](docs/mvp.md#acceptance-scenario) end to end) plus
+   `gleam test` (`test/gleamroom/integration_test.gleam` drives the
+   [acceptance scenario](docs/mvp.md#acceptance-scenario) at the actor
+   boundary, with an explicit leave standing in for closing a tab) plus
    `test/client/*.test.mjs`.
 3. Build a second application, Planning Poker. ✅ Done — every requirement in
    [`docs/planning-poker.md`](docs/planning-poker.md) (room join, per-round

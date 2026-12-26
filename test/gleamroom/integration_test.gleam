@@ -1,4 +1,6 @@
 import gleam/erlang/process
+import gleam/list
+import gleam/option
 import gleamroom/registry
 import gleamroom/room
 
@@ -126,25 +128,82 @@ pub fn host_and_three_clients_scenario_test() {
   let assert Ok(room.Snapshot(buzzes:, ..)) = room.get_state(room_subject)
   assert buzzes == expected_order
 
-  // 7. The next question clears the results for all clients.
+  // 7. The host judges Bob incorrect. Bob stays the only one excluded and
+  // cannot buzz again in this question.
   drain(host_session)
+  let players = [alice_session, bob_session, carol_session]
+  let bob_incorrect = room.Judged(1, bob, "Bob", room.Incorrect, room.Locked, 9)
+  assert room.dispatch(
+      room_subject,
+      room.JudgeIncorrect(host, 1, bob),
+      host_session,
+    )
+    == Ok(bob_incorrect)
+  assert_received(players, bob_incorrect)
+  assert room.dispatch(room_subject, room.Buzz(bob, 1), bob_session)
+    == Ok(room.BuzzRejected(bob, room.Excluded))
+
+  // 8. The next candidate in buzz order is Alice, who answers correctly.
+  let alice_answers =
+    room.AnswererChanged(1, option.Some(alice), room.Locked, 10)
+  assert room.dispatch(room_subject, room.NextCandidate(host, 1), host_session)
+    == Ok(alice_answers)
+  assert_received(players, alice_answers)
+
+  let alice_correct =
+    room.Judged(1, alice, "Alice", room.Correct, room.Waiting, 11)
+  assert room.dispatch(
+      room_subject,
+      room.JudgeCorrect(host, 1, alice),
+      host_session,
+    )
+    == Ok(alice_correct)
+  assert_received(players, alice_correct)
+
+  // 9. The next question clears the order for all clients but keeps the
+  // judgments.
   assert room.dispatch(room_subject, room.NextQuestion(host, 1), host_session)
-    == Ok(room.RoundReset(2, 9))
-  assert process.receive(bob_session, 100) == Ok(room.RoundReset(2, 9))
-  assert process.receive(carol_session, 100) == Ok(room.RoundReset(2, 9))
-  let assert Ok(room.Snapshot(buzzes: [], phase: room.Waiting, ..)) =
+    == Ok(room.RoundReset(2, 12))
+  assert_received(players, room.RoundReset(2, 12))
+  let assert Ok(room.Snapshot(
+    buzzes: [],
+    phase: room.Waiting,
+    excluded: [],
+    results:,
+    ..,
+  )) = room.get_state(room_subject)
+  assert results
+    == [
+      room.JudgmentRecord(1, bob, "Bob", room.Incorrect),
+      room.JudgmentRecord(1, alice, "Alice", room.Correct),
+    ]
+
+  // 10. During question 2 the host corrects Bob's judgment of question 1.
+  let bob_corrected = room.ResultCorrected(1, bob, room.Correct, 13)
+  assert room.dispatch(
+      room_subject,
+      room.CorrectResult(host, 1, bob, room.Correct),
+      host_session,
+    )
+    == Ok(bob_corrected)
+  assert_received(players, bob_corrected)
+  let assert Ok(room.Snapshot(round_id: 2, phase: room.Waiting, results:, ..)) =
     room.get_state(room_subject)
-  let _ = process.receive(alice_session, 100)
+  assert results
+    == [
+      room.JudgmentRecord(1, bob, "Bob", room.Correct),
+      room.JudgmentRecord(1, alice, "Alice", room.Correct),
+    ]
+  assert room.score(results, bob) == 1
+  assert room.score(results, alice) == 1
+  assert room.score(results, carol) == 0
 
-  // 8. One client (Carol) leaves and remaining clients observe the leave.
+  // 11. One client (Carol) leaves and remaining clients observe the leave.
   assert room.dispatch(room_subject, room.Leave(carol), carol_session)
-    == Ok(room.ParticipantLeft(carol, 10))
-  assert process.receive(alice_session, 100)
-    == Ok(room.ParticipantLeft(carol, 10))
-  assert process.receive(bob_session, 100)
-    == Ok(room.ParticipantLeft(carol, 10))
+    == Ok(room.ParticipantLeft(carol, 14))
+  assert_received([alice_session, bob_session], room.ParticipantLeft(carol, 14))
 
-  // 9. Joining again after an explicit leave is a new participant.
+  // 12. Joining again after an explicit leave is a new participant.
   let carol_rejoined = room.participant_id("carol-rejoined")
   let carol_rejoin_session = process.new_subject()
   assert room.dispatch(
@@ -152,7 +211,7 @@ pub fn host_and_three_clients_scenario_test() {
       room.Join(carol_rejoined, "Carol"),
       carol_rejoin_session,
     )
-    == Ok(room.ParticipantJoined(player(carol_rejoined, "Carol"), 11))
+    == Ok(room.ParticipantJoined(player(carol_rejoined, "Carol"), 15))
   assert room.get_snapshot(room_subject)
     == Ok([
       room.Participant(host, "Host", True, room.Host),
@@ -164,6 +223,15 @@ pub fn host_and_three_clients_scenario_test() {
 
 fn player(id: room.ParticipantId, name: String) -> room.Participant {
   room.Participant(id, name, True, room.Player)
+}
+
+fn assert_received(
+  sessions: List(process.Subject(room.RoomEvent)),
+  event: room.RoomEvent,
+) -> Nil {
+  list.each(sessions, fn(session) {
+    assert process.receive(session, 100) == Ok(event)
+  })
 }
 
 fn drain(session: process.Subject(room.RoomEvent)) -> Nil {
