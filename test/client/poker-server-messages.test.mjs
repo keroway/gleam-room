@@ -581,6 +581,60 @@ for (const [name, reset] of [
   });
 }
 
+test("旧番号と適用済み番号の round_reset は公開結果を消さず、新しい番号は消す（#957）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: true },
+    ]);
+    const receive = (message) =>
+      socket.handlers.message?.({ data: JSON.stringify(message) });
+    receive({
+      type: "revealed",
+      round_id: 3,
+      votes: [{ participant_id: "p1", display_name: "Alice", value: "5" }],
+    });
+
+    receive({ type: "round_reset", round_id: 2 });
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"]);
+    receive({ type: "round_reset", round_id: 3 });
+    assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"]);
+    receive({ type: "round_reset", round_id: 4 });
+    assert.deepEqual(client.childTextContents("votes"), []);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("番号付きでも自分の reset の自己エコーと次の他者の reset を区別する（#957）", () => {
+  const client = startClient(POKER_MODULE);
+  try {
+    const socket = joinAndConnect(client, [
+      { participant_id: "p1", display_name: "Alice", has_voted: false },
+    ]);
+    const receive = (message) =>
+      socket.handlers.message?.({ data: JSON.stringify(message) });
+    client.click("reset");
+    replyToLast(socket, { type: "round_reset", round_id: 2 });
+    client.click("card-8");
+    const vote = JSON.parse(socket.sent.at(-1));
+    receive({ type: "round_reset", round_id: 2 });
+    assert.equal(client.getAttribute("card-8", "aria-pressed"), "true");
+    replyToLast(socket, { type: "vote_registered", participant_id: "p1" }, vote);
+
+    receive({
+      type: "revealed",
+      round_id: 2,
+      votes: [{ participant_id: "p1", display_name: "Alice", value: "8" }],
+    });
+    receive({ type: "round_reset", round_id: 3 });
+    assert.deepEqual(client.childTextContents("votes"), []);
+    assert.equal(client.getAttribute("card-8", "aria-pressed"), "false");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("round_id 付きの異なる公開結果は内容比較の履歴に蓄積されず、最新結果は反映される（#945）", () => {
   const client = startClient(POKER_MODULE);
   try {
