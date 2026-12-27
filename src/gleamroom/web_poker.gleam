@@ -221,6 +221,13 @@ pub fn poker_html() -> String {
     if (typeof roundId === \"number\") currentRound = Math.max(currentRound, roundId);
   }
 
+  function isVoteResult(result) {
+    return !!result && ((result.type === \"vote_registered\" &&
+        typeof result.participant_id === \"string\") ||
+      (result.type === \"error\" &&
+        typeof result.code === \"string\" && typeof result.message === \"string\"));
+  }
+
   function isResetResult(result) {
     return !!result && (result.type === \"round_reset\" ||
       (result.type === \"error\" &&
@@ -251,30 +258,25 @@ pub fn poker_html() -> String {
       applyResetReply(message.result, keepAfterId);
       return;
     }
+    const result = message.result;
+    // 不正な応答で追跡情報を消すと、後続の正しい room_busy を無視してしまう（#965）。
+    if (!isVoteResult(result)) return;
     let pending = pendingVotes.get(message.request_id);
     const evictedVote = pending ? undefined : evictedVoteIds.get(message.request_id);
     if (evictedVote) evictedVoteIds.delete(message.request_id);
-    const result = message.result;
     // 上限で捨てた票への room_busy は、票の状態には触れず接続エラーだけ処理する
     // （現接続のタイムアウトは票を捨てても起きている。#675）。リセット前の古い
     // 応答は evictedVoteIds ごと消えているので従来どおり無視される。
-    if (!pending && evictedVote &&
-        result && result.type === \"error\" && result.code === \"room_busy\" &&
-        typeof result.message === \"string\") {
+    if (evictedVote && result.type === \"error\" && result.code === \"room_busy\") {
       log(`error [${result.code}]: ${result.message}`);
       handleConnectionError(result.code);
       return;
     }
     // 追跡から外した票の成功応答は、保持していた値で確定票を更新する（#693）。
-    if (!pending && evictedVote && result && result.type === \"vote_registered\") {
+    if (evictedVote && result.type === \"vote_registered\") {
       pending = evictedVote;
     }
-    if (!pending || !result ||
-        (result.type !== \"vote_registered\" && result.type !== \"error\")) return;
-    if (result.type === \"vote_registered\" &&
-        typeof result.participant_id !== \"string\") return;
-    if (result.type === \"error\" &&
-        (typeof result.code !== \"string\" || typeof result.message !== \"string\")) return;
+    if (!pending) return;
     correlatedReplies = true;
     voteRollbacks = [];
     voteRollbackFloor = undefined;
