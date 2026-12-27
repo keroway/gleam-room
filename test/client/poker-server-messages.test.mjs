@@ -606,6 +606,32 @@ test("旧番号と適用済み番号の round_reset は公開結果を消さず�
   }
 });
 
+test("reset の直接応答は旧番号と適用済み番号で公開結果を消さず、新しい番号は消す（#966）", () => {
+  for (const roundId of [2, 3, 4]) {
+    const client = startClient(POKER_MODULE);
+    try {
+      const socket = joinAndConnect(client, [
+        { participant_id: "p1", display_name: "Alice", has_voted: true },
+      ]);
+      const receive = (message) =>
+        socket.handlers.message?.({ data: JSON.stringify(message) });
+      receive({
+        type: "revealed",
+        round_id: 3,
+        votes: [{ participant_id: "p1", display_name: "Alice", value: "5" }],
+      });
+      client.click("reset");
+      replyToLast(socket, { type: "round_reset", round_id: roundId });
+
+      const isNew = roundId > 3;
+      assert.deepEqual(client.childTextContents("votes"), isNew ? [] : ["Alice: 5"], `round_id ${roundId}`);
+      assert.equal(client.isDisabled("card-8"), !isNew, `round_id ${roundId}`);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("番号付きでも自分の reset の自己エコーと次の他者の reset を区別する（#957）", () => {
   const client = startClient(POKER_MODULE);
   try {
