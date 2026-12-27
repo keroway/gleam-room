@@ -60,8 +60,10 @@ fn healthy_poker_registry_subject() -> process.Subject(poker_registry.Message) {
   started.data
 }
 
+/// `/health` ではなく `/` を叩く。`/health` は registry に問い合わせて room の
+/// probe を始めるため、各テストの最初の `/health` が初回でなくなる（#962）。
 fn await_ready(port: Int, remaining: Int) -> Nil {
-  case get(port, "/health"), remaining {
+  case get(port, "/"), remaining {
     Ok(_), _ -> Nil
     Error(_), 0 -> panic as "サーバが期限内に応答しなかった"
     Error(_), _ -> {
