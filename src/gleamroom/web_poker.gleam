@@ -236,10 +236,13 @@ pub fn poker_html() -> String {
 
   function applyResetReply(result, keepAfterId) {
     if (result.type === \"round_reset\") {
+      // 番号が適用済み以下の応答では、公開結果などの状態を消さない（#966）。
+      const staleReset = typeof result.round_id === \"number\" &&
+        result.round_id <= currentRound;
       noteRound(result.round_id);
       // 直接応答の後に自己エコーの broadcast が1通続く。
       ownResetEchoes++;
-      applyRoundReset(keepAfterId);
+      if (!staleReset) applyRoundReset(keepAfterId);
     } else {
       log(`error [${result.code}]: ${result.message}`);
       handleConnectionError(result.code);
