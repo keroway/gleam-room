@@ -625,6 +625,44 @@ for (const [name, invalid] of [
   }
 }
 
+for (const [name, invalid] of [
+  ["null", null],
+  ["a missing result", undefined],
+  ["an error without code", { type: "error", message: "timeout" }],
+  ["an error without message", { type: "error", code: "room_busy" }],
+  ["a registration without participant_id", { type: "vote_registered" }],
+  ["an unknown result type", { type: "unknown" }],
+]) {
+  // votes = 65 は最初の票が追跡上限から外れた場合（evictedVoteIds 側）。
+  for (const votes of [64, 65]) {
+    test(`#965: room_busy still applies after ${name} for vote (${votes} sent)`, () => {
+      const { client, receive, vote, socket } = setup();
+      try {
+        const request_id = vote("8");
+        for (let i = 1; i < votes; i++) vote("8");
+        const logged = () => client.logs.filter((line) => line.includes("error [room_busy]: timeout")).length;
+        receive({ type: "vote_reply", request_id, result: invalid });
+        assert.notEqual(socket.readyState, socket.constructor.CLOSED);
+        receive({ type: "vote_reply", request_id, result: roomBusy });
+        assert.equal(socket.readyState, socket.constructor.CLOSED);
+        assert.equal(logged(), 1);
+      } finally { client.dispose(); }
+    });
+  }
+}
+
+test("#965: an invalid reply does not revive a vote cleared by reset", () => {
+  const { client, receive, vote, socket } = setup();
+  try {
+    const request_id = vote("5");
+    for (let i = 0; i < 64; i++) vote("8");
+    receive({ type: "vote_reply", request_id, result: null });
+    receive({ type: "round_reset" });
+    receive({ type: "vote_reply", request_id, result: roomBusy });
+    assert.notEqual(socket.readyState, socket.constructor.CLOSED);
+  } finally { client.dispose(); }
+});
+
 test("#688: a vote answered before the numbered reset is cleared", () => {
   const { client, vote, reply, receive } = setup();
   try {
