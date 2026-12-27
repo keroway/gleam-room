@@ -452,3 +452,33 @@ pub fn health_reports_nonzero_rooms_and_stuck_via_http_test() {
     200,
   )
 }
+
+/// 両側が同じ値だと buzzer と poker の取り違えを判別できないため、buzzer 側
+/// だけに応答しない room を登録して本文全体を確かめる（#961）。
+pub fn health_reports_one_sided_rooms_and_stuck_via_http_test() {
+  let stuck_room_subject: process.Subject(room.Message) = process.new_subject()
+  let assert Ok(registry_started) =
+    registry.start_with_room_starter(fn() {
+      Ok(actor.Started(pid: process.self(), data: stuck_room_subject))
+    })
+  let assert Ok(_) =
+    registry.lookup(registry_started.data, registry.room_id("stuck-room"))
+
+  let port =
+    start_web_only_server(
+      registry_started.data,
+      healthy_poker_registry_subject(),
+    )
+
+  wait.until_within(
+    fn() {
+      get(port, "/health")
+      == Ok(#(
+        200,
+        "ok buzzer_rooms=1 buzzer_stuck=1 poker_rooms=0 poker_stuck=0",
+      ))
+    },
+    "buzzer 側だけの詰まった room が buzzer 側の値として報告される",
+    200,
+  )
+}
