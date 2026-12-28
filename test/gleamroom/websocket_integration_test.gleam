@@ -499,9 +499,8 @@ pub fn ws_binary_frames_count_toward_rate_limit_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
 
-  // `max_messages_per_heartbeat_window` (30) に達するまで送って応答を捨てる。
-  // 各バイナリフレームは `binary_frame` エラーを返すが、それでもカウンタは
-  // 進む。
+  // `max_messages_per_heartbeat_window` (30) に達するまで送る。各応答は
+  // `binary_frame` エラーで、それでもカウンタは進む。
   let buffer = send_and_drain_binary(socket, buffer, 30)
 
   // 31件目は上限超過なので、`binary_frame` ではなく `rate_limited` を受け取る。
@@ -513,7 +512,27 @@ pub fn ws_binary_frames_count_toward_rate_limit_test() {
   tcp_close(socket)
 }
 
-/// バイナリフレームを `count` 件送り、応答を1件ずつ読み捨てる。
+/// レート制限中でもバイナリの巨大フレームは `rate_limited` ではなく
+/// `frame_too_large` で拒否され、接続が閉じる(#974)。
+pub fn ws_closes_after_binary_frame_too_large_while_rate_limited_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(socket, buffer) = handshake(port, 50)
+
+  let buffer = send_and_drain_binary(socket, buffer, 30)
+
+  send_raw_binary_frame(socket, bit_array.from_string(string.repeat("a", 2049)))
+  let #(error_reply, buffer) = recv_text_message(socket, buffer)
+  assert string.contains(error_reply, "\"type\":\"error\"")
+  assert string.contains(error_reply, "\"code\":\"frame_too_large\"")
+
+  let assert <<>> = recv_close_frame(socket, buffer)
+  let assert Error(_) = tcp_recv(socket, 2000)
+
+  tcp_close(socket)
+}
+
+/// バイナリフレームを `count` 件送り、各応答が `binary_frame` エラーであることを
+/// 確かめる。レート上限内でだけ使う。
 fn send_and_drain_binary(
   socket: TcpSocket,
   buffer: BitArray,
@@ -523,7 +542,9 @@ fn send_and_drain_binary(
     0 -> buffer
     _ -> {
       send_raw_binary_frame(socket, bit_array.from_string("x"))
-      let #(_reply, buffer) = recv_text_message(socket, buffer)
+      let #(reply, buffer) = recv_text_message(socket, buffer)
+      assert string.contains(reply, "\"type\":\"error\"")
+      assert string.contains(reply, "\"code\":\"binary_frame\"")
       send_and_drain_binary(socket, buffer, count - 1)
     }
   }
