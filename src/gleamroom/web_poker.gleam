@@ -625,6 +625,12 @@ pub fn poker_html() -> String {
         break;
       }
       case \"round_reset\": {
+        // round_id の省略は旧形式として受理し、数値以外は自己エコーの消費や状態変更の
+        // 前に捨てる（直接応答の isResetResult と同じ扱い。#973）。
+        if (message.round_id !== undefined && typeof message.round_id !== \"number\") {
+          log(`round_reset message has invalid round_id: ${JSON.stringify(message)}`);
+          break;
+        }
         // 番号が適用済み以下なら古いか重複した通知なので再適用しない（#957）。
         const staleReset = typeof message.round_id === \"number\" &&
           message.round_id <= currentRound;
