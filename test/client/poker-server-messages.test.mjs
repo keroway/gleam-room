@@ -632,6 +632,40 @@ test("reset の直接応答は旧番号と適用済み番号で公開結果を�
   }
 });
 
+test("reset の直接応答の round_id が数値でなければ公開結果と保留を残す（#970）", () => {
+  // resets = 9 は最初の reset が追跡上限から外れた場合（evictedResets 側）。
+  for (const resets of [1, 9]) {
+    for (const roundId of ["1", null]) {
+      const label = `${JSON.stringify(roundId)}, ${resets} sent`;
+      const client = startClient(POKER_MODULE);
+      try {
+        const socket = joinAndConnect(client, [
+          { participant_id: "p1", display_name: "Alice", has_voted: true },
+        ]);
+        socket.handlers.message?.({ data: JSON.stringify({
+          type: "revealed",
+          round_id: 2,
+          votes: [{ participant_id: "p1", display_name: "Alice", value: "5" }],
+        }) });
+        for (let i = 0; i < resets; i++) client.click("reset");
+        const sent = socket.sent.map((m) => JSON.parse(m)).find((m) => m.type === "reset");
+        const logged = () => client.logs.filter((line) => line.includes("error [room_busy]: timeout")).length;
+        const busy = { type: "error", code: "room_busy", message: "timeout" };
+
+        replyToLast(socket, { type: "round_reset", round_id: roundId }, sent);
+        assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"], label);
+        assert.equal(client.isDisabled("card-8"), true, label);
+
+        replyToLast(socket, busy, sent);
+        replyToLast(socket, busy, sent);
+        assert.equal(logged(), 1, label);
+      } finally {
+        client.dispose();
+      }
+    }
+  }
+});
+
 test("番号付きでも自分の reset の自己エコーと次の他者の reset を区別する（#957）", () => {
   const client = startClient(POKER_MODULE);
   try {
