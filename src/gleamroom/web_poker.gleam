@@ -187,7 +187,9 @@ pub fn poker_html() -> String {
   // vote_registered を返すため、消すと選択表示が復元されない（#683）。
   function applyRoundReset(keepAfterId = Infinity) {
     const kept = [...pendingVotes.values()].filter((vote) => vote.id > keepAfterId);
-    if (phase === \"revealed\" && votes.length > 0 && ownRevealSent && ownRevealedCount < ownRevealExpected) {
+    // 上限で追跡から外した票にも同じ境界を適用する（#969）。
+    const keptEvicted = [...evictedVoteIds].filter(([, vote]) => vote.id > keepAfterId);
+    if(phase === \"revealed\" && votes.length > 0 && ownRevealSent && ownRevealedCount < ownRevealExpected) {
       const current = JSON.stringify(votes);
       staleRevealJsons = ownRevealSeen.includes(current) ? [...ownRevealSeen] : [...ownRevealSeen, current];
       // 自己エコーは1 reveal あたり直接応答+broadcast の計2通。未到着の分だけ除外する（#720, #734）。
@@ -201,6 +203,7 @@ pub fn poker_html() -> String {
     votes = [];
     ownVote = null;
     clearVoteRollbacks();
+    for (const [requestId, vote] of keptEvicted) evictedVoteIds.set(requestId, vote);
     let prior = null;
     for (const vote of kept) {
       pendingVotes.set(String(vote.id), vote);

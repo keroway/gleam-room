@@ -566,6 +566,18 @@ test("#693: a success reply for a vote evicted at the 65th vote keeps the select
   } finally { client.dispose(); }
 });
 
+test("#969: a numbered reset keeps tracking the vote evicted at the 65th vote", () => {
+  const { client, receive, vote, reply } = setup();
+  try {
+    const ids = [];
+    for (let i = 0; i < 65; i++) ids.push(vote("8"));
+    receive({ type: "round_reset", round_id: 2 });
+    reply(ids[0]);
+    for (const id of ids.slice(1)) reply(id, false);
+    selected(client, "8");
+  } finally { client.dispose(); }
+});
+
 test("#688: a vote answered after another participant's numbered reset keeps its selection", () => {
   const { client, vote, reply, receive } = setup();
   try {
