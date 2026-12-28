@@ -227,9 +227,9 @@ identical, and add phase-specific ones:
 | `not_voting_phase` | Reserved for a command restricted to the `Voting` phase; unused until a phase-gated command beyond `vote` exists. |
 | `room_unavailable` | The room could not be started, the server is at its `MAX_ROOMS` capacity (the `message` then says so; retrying will not help until another room ends), or a `join` did not get a reply in time. The connection is *not* closed when the room could not be started; it *is* closed (by the server) when a `join` reply timed out — clients must rely on the actual close event, not this code, to detect disconnection. |
 | `room_busy` | An already-joined connection's `vote`/`reveal`/`reset` did not get a reply in time. The connection is kept open, but the server has reset this session to "not joined" — the client must reconnect and re-join before sending another `vote`/`reveal`/`reset` (see the buzzer's Reconnect section in `docs/mvp.md`, #570). |
-| `binary_frame` | The connection sent a binary WebSocket frame. |
+| `binary_frame` | The connection sent a binary WebSocket frame. The connection stays open. Binary frames count toward the message rate, and the checks run in this order: `frame_too_large` (over 2048 bytes, closes the connection), then `rate_limited`, then `binary_frame`. |
 | `rate_limited` | This connection exceeded the maximum number of messages allowed within a heartbeat window (30 messages per 30-second window). |
-| `frame_too_large` | An incoming text frame exceeded the maximum accepted byte size (2048 bytes). The connection is closed afterward (WebSocket close code 4000, reason `frame_too_large`, for logs/proxies; clients should still decide by this `code`). |
+| `frame_too_large` | An incoming text or binary frame exceeded the maximum accepted byte size (2048 bytes). This is checked before the message rate, so it applies even while the connection is rate-limited. The connection is closed afterward (WebSocket close code 4000, reason `frame_too_large`, for logs/proxies; clients should still decide by this `code`). |
 
 Do not treat these examples as a reason to expose untyped maps throughout the
 codebase.

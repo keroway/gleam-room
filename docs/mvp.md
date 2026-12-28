@@ -315,11 +315,11 @@ may vary for the same code.
 | `resume_expired` | A `resume` named a participant who left or whose grace period expired (#766). Join as a new participant. |
 | `invalid_token` | A `resume` carried a token this room never issued, or a malformed token/instance (#766). Join as a new participant. |
 | `session_replaced` | The same participant resumed on another connection; this one is closed (#766). The client must not reconnect automatically. |
-| `binary_frame` | The connection sent a binary WebSocket frame. Only text frames carry protocol meaning. |
+| `binary_frame` | The connection sent a binary WebSocket frame. Only text frames carry protocol meaning. The connection stays open. Binary frames count toward the message rate, and the checks run in this order: `frame_too_large` (over 2048 bytes, closes the connection), then `rate_limited`, then `binary_frame`. |
 | `rate_limited` | This connection exceeded the maximum number of messages allowed within a heartbeat window (30 messages per 30-second window). |
 | `stale_round` | A `buzz` or host command named a round that is no longer current (#765). Nothing changed; the client already has or will receive the newer round. |
 | `client_outdated` | A `join`, `create` or `resume` did not carry `"v": 2`, or a page served before #768 sent the removed `reset`. The server closes the connection; the page must be reloaded (#765, #768). A v2 page also asks for a reload when a `state` carries a different `protocol_version`. |
-| `frame_too_large` | An incoming text frame exceeded the maximum accepted byte size (2048 bytes). The connection is closed afterward (WebSocket close code 4000, reason `frame_too_large`, for logs/proxies; clients should still decide by this `code`). |
+| `frame_too_large` | An incoming text or binary frame exceeded the maximum accepted byte size (2048 bytes). This is checked before the message rate, so it applies even while the connection is rate-limited. The connection is closed afterward (WebSocket close code 4000, reason `frame_too_large`, for logs/proxies; clients should still decide by this `code`). |
 
 Do not treat these examples as a reason to expose untyped maps throughout the codebase.
 
