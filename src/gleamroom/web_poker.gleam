@@ -232,7 +232,9 @@ pub fn poker_html() -> String {
   }
 
   function isResetResult(result) {
-    return !!result && (result.type === \"round_reset\" ||
+    // round_id の省略は旧形式として受理し、数値以外は不正な応答として扱う（#970）。
+    return !!result && ((result.type === \"round_reset\" &&
+        (result.round_id === undefined || typeof result.round_id === \"number\")) ||
       (result.type === \"error\" &&
         typeof result.code === \"string\" && typeof result.message === \"string\"));
   }
