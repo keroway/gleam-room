@@ -1,6 +1,6 @@
 // 短時間の切断から同じ参加者として戻る（#766）。join の応答で受け取った
 // resume token をタブ単位の sessionStorage に保存し、再接続・再読み込みでは
-// join ではなく resume を送る。戻れなかったときは理由と新規参加の導線を出す。
+// join ではなく resume を送る。戻れなかったときは理由と次の導線を出す。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startClient } from "./harness.mjs";
@@ -209,15 +209,23 @@ test("別の名前で参加し直すときは保存した token を使わない�
 });
 
 for (const code of ["room_gone", "resume_expired", "invalid_token"]) {
-  test(`${code} なら token を捨て、理由と新規参加の導線を出し、再接続しない`, () => {
+  test(`${code} なら token を捨て、理由と次の導線を出し、再接続しない`, () => {
     const client = startClient({ storage: savedSession });
     try {
       const socket = client.latestSocket();
       socket.handlers.open?.();
+      client.node("create-form").hidden = true;
       send(socket, { type: "error", code, message: "x" });
       assert.equal(saved(client), null, "戻れない token が残っている");
       assert.equal(client.connectionState(), "resume-failed");
-      assert.match(client.textOf("status"), /新しい参加者として参加できます/);
+      if (code === "room_gone") {
+        // 元の部屋に参加し直せるとは案内しない（#977）。
+        assert.match(client.textOf("status"), /新しい招待を確認するか、部屋を作成してください/);
+        assert.doesNotMatch(client.textOf("status"), /参加できます/);
+        assert.equal(client.node("create-form").hidden, false, "作成フォームが出ていない");
+      } else {
+        assert.match(client.textOf("status"), /新しい参加者として参加できます/);
+      }
       assert.equal(client.isDisabled("join"), false, "新規参加できない");
       assert.equal(client.pendingTimers(), 0, "戻れないのに再接続を予約した");
       // 次の参加は新規 join になる。

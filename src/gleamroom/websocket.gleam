@@ -824,15 +824,15 @@ fn attached(
 }
 
 /// Maps a `room.ResumeRejectReason` to the `code`/`message` pair sent to the
-/// client (#766). Every reason leads the client to offer joining as a new
-/// participant.
+/// client (#766). Every reason but `RoomGone` leads the client to offer joining
+/// as a new participant; `RoomGone` points to a new invite or a new room (#977).
 pub fn resume_reject_code_and_message(
   reason: room.ResumeRejectReason,
 ) -> #(String, String) {
   case reason {
     room.RoomGone -> #(
       "room_gone",
-      "The room you were in has ended. Join as a new participant.",
+      "The room you were in has ended. Check for a new invite or create a new room.",
     )
     room.ResumeExpired -> #(
       "resume_expired",
