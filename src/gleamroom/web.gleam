@@ -754,8 +754,9 @@ pub fn index_html() -> String {
 
   let exportResultRoom = null;
 
+  // 案内の所属は、参加待ちで lastJoin が移っても表示中の結果の部屋（#979）。
   function showExportResult(room, message) {
-    if (room !== (lastJoin?.roomId ?? \"\")) return;
+    if (room !== exportRoom()) return;
     exportResultEl.textContent = message;
     exportResultRoom = room;
   }
@@ -782,7 +783,7 @@ pub fn index_html() -> String {
     const canCorrect = selfRole === \"host\" && phase !== \"finished\";
     renderHistory(canCorrect);
     // コピーの案内は書き出した部屋の結果に対するもの。別の部屋に切り替わったら消す。
-    const currentRoom = lastJoin?.roomId ?? \"\";
+    const currentRoom = exportRoom();
     if (currentRoom !== exportResultRoom) {
       exportResultEl.textContent = \"\";
       exportResultRoom = currentRoom;
@@ -1661,7 +1662,6 @@ pub fn index_html() -> String {
   });
   copyResultsButton.addEventListener(\"click\", () => {
     const text = exportText();
-    const room = lastJoin?.roomId ?? \"\";
     // 応答までに結果欄の中身が別の部屋のものになったら触れない（#922）。
     const target = exportRoom();
     const stale = () => exportRoom() !== target;
@@ -1677,7 +1677,7 @@ pub fn index_html() -> String {
         copied = false;
       }
       showExportResult(
-        room,
+        target,
         copied
           ? \"結果をコピーしました\"
           : \"自動でコピーできませんでした。下の欄の結果を選んでコピーしてください\",
@@ -1689,7 +1689,7 @@ pub fn index_html() -> String {
       return;
     }
     clipboard.writeText(text).then(() => {
-      showExportResult(room, \"結果をコピーしました\");
+      showExportResult(target, \"結果をコピーしました\");
     }, fallback);
   });
   transferSelect.addEventListener(\"change\", () => {
