@@ -71,12 +71,37 @@ test("参加者一覧で司会が分かり、人数は参加者だけを数え�
   try {
     joinAs(client, asPlayer());
     assert.deepEqual(client.childTextContents("participants"), [
-      "Host（司会）",
-      "Alice",
-      "Bob",
-      "Carol（切断中）",
+      "Host（司会・接続中）",
+      "Alice（参加者・接続中）",
+      "Bob（参加者・接続中）",
+      "Carol（参加者・切断中）",
     ]);
     assert.equal(client.textOf("participant-count"), "（3人）");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("表示名の末尾が印に見えても、実際の役割と接続状態を区別できる（#980）", () => {
+  const client = startClient();
+  try {
+    joinAs(
+      client,
+      asHost({
+        participants: [
+          participant("host", "Host", { role: "host" }),
+          participant("p1", "Host（司会）"),
+          participant("p2", "Carol", { connected: false }),
+          participant("p3", "Carol（切断中）"),
+        ],
+      }),
+    );
+    assert.deepEqual(client.childTextContents("participants"), [
+      "Host（司会・接続中）",
+      "Host（司会）（参加者・接続中）",
+      "Carol（参加者・切断中）",
+      "Carol（切断中）（参加者・接続中）",
+    ]);
   } finally {
     client.dispose();
   }
@@ -262,12 +287,12 @@ test("同じ表示名の参加者は一覧と移譲先で対応する印が付�
     assert.deepEqual(client.childTextContents("transfer-target"), ["Alex"]);
     send(socket, participantJoined(2, participant("p2", "Alex")));
     assert.deepEqual(client.childTextContents("transfer-target"), ["Alex #p1", "Alex #p2"]);
-    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex #p1", "Alex #p2"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会・接続中）", "Alex #p1（参加者・接続中）", "Alex #p2（参加者・接続中）"]);
     client.node("transfer-target").value = "p2";
     client.click("transfer-host");
     assert.equal(lastSent(socket, "transfer_host").participant_id, "p2");
     send(socket, { type: "participant_left", room_instance_id: INSTANCE, revision: 3, participant_id: "p1" });
-    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会・接続中）", "Alex（参加者・接続中）"]);
     assert.deepEqual(client.childTextContents("transfer-target"), ["Alex"]);
   } finally {
     client.dispose();
@@ -278,7 +303,10 @@ test("ID の先頭が同じ同名の参加者は、区別できる長さまで�
   const client = startClient();
   try {
     joinAs(client, asHost({ participants: [participant("abcd1x", "Alex"), participant("abcd2y", "Alex")] }));
-    assert.deepEqual(client.childTextContents("participants"), ["Alex #abcd1", "Alex #abcd2"]);
+    assert.deepEqual(client.childTextContents("participants"), [
+      "Alex #abcd1（参加者・接続中）",
+      "Alex #abcd2（参加者・接続中）",
+    ]);
   } finally {
     client.dispose();
   }
@@ -300,7 +328,12 @@ test("同名識別用の印が別の参加者の表示名と一致するとき�
     );
     const labels = client.childTextContents("participants");
     assert.equal(new Set(labels).size, labels.length);
-    assert.deepEqual(labels, ["Host（司会）", "A #aBcD_", "A #eFgH", "A #aBcD"]);
+    assert.deepEqual(labels, [
+      "Host（司会・接続中）",
+      "A #aBcD_（参加者・接続中）",
+      "A #eFgH（参加者・接続中）",
+      "A #aBcD（参加者・接続中）",
+    ]);
   } finally {
     client.dispose();
   }
@@ -526,7 +559,7 @@ test("司会を受け取ると操作パネルが出て、届いた司会 token �
     assert.match(client.textOf("notice"), /あなたが司会になりました/);
     assert.equal(JSON.parse(client.storage.get(RESUME_KEY)).host_token, "new-host-secret");
     assert.ok(!client.logs.join("\n").includes("new-host-secret"));
-    assert.deepEqual(client.childTextContents("participants").slice(0, 2), ["Host", "Alice（司会）"]);
+    assert.deepEqual(client.childTextContents("participants").slice(0, 2), ["Host（参加者・接続中）", "Alice（司会・接続中）"]);
   } finally {
     client.dispose();
   }

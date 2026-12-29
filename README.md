@@ -160,7 +160,7 @@ the full MVP acceptance scenario from
    the host's control panel (#768). The host has no BUZZ button.
 2. Open the invite URL in three more tabs/windows and join as Alice, Bob and
    Carol by entering only a name. Everyone should show the same participant
-   presence, with the host marked （司会）. Opening `/r/` with a code that has
+   presence, with each row ending in role and state, e.g. （司会・接続中）. Opening `/r/` with a code that has
    no room explains that the room was not found and creates nothing.
 3. Open 「会場表示を開く」 from the host's panel (`/r/<code>/display`). It
    shows the phase and the order in large type and has no controls (only a
@@ -176,7 +176,7 @@ the full MVP acceptance scenario from
 7. The host presses 「次の問題へ」; the buzz order clears everywhere and BUZZ
    is disabled again until the next 「受付開始」. Under 「問題ごとの結果」 the
    host can correct an earlier judgment (「正解に訂正」/「誤答に訂正」).
-8. Close one player's tab. The others show that participant as （切断中）
+8. Close one player's tab. The others show that participant as （参加者・切断中）
    (disconnected); after 60 seconds without a return they see the
    participant leave.
 9. Reload a tab instead: it resumes as the same participant (same id, its

@@ -1071,7 +1071,7 @@ test("同名の2人は判定履歴・順位・保存結果でも印で区別し�
 
     send(socket, participantLeft(2, "abcd0001"));
     assertLabelled();
-    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "Alex #efgh"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会・接続中）", "Alex #efgh（参加者・接続中）"]);
 
     client.clickWithin("history", client.node("history").children[1].children[0]);
     assert.equal(lastSent(socket, "correct_result").participant_id, "efgh0002");
@@ -1127,7 +1127,7 @@ test("判定のない同名の人が退出しても、押順の印は残る（#8
     send(socket, buzzAccepted(3, { participantId: "p002", displayName: "A", position: 2 }));
     send(socket, participantLeft(4, "p002"));
     assert.deepEqual(client.childTextContents("buzzes"), ["A #p001", "A #p002"]);
-    assert.deepEqual(client.childTextContents("participants"), ["Host（司会）", "A #p001"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Host（司会・接続中）", "A #p001（参加者・接続中）"]);
     assert.match(client.textOf("phase"), /回答者：A #p001/);
   } finally {
     client.dispose();
