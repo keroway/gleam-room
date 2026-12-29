@@ -786,6 +786,56 @@ test("別の部屋に参加したら、前の部屋で出したコピーの案�
   }
 });
 
+test("別の部屋への参加待ちに前の結果をコピーしても、移動先に案内を残さない（#979）", () => {
+  const client = startClient({ execCommand: () => true });
+  try {
+    client.submitJoin("FIRST", "Alice");
+    const first = client.latestSocket();
+    first.handlers.open?.();
+    send(first, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    first.handlers.close?.();
+    client.submitJoin("SECOND", "Bob");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    client.click("copy-results");
+    assert.match(client.node("results-text").value, /部屋 FIRST/);
+    assert.match(client.textOf("export-result"), /コピーしました/);
+    send(second, asHost());
+    assert.equal(client.textOf("export-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("参加待ちに始めたコピーが部屋の移動後に完了しても、案内を出さない（#979）", async () => {
+  let resolveWrite;
+  const client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((resolve) => {
+          resolveWrite = resolve;
+        }),
+    },
+  });
+  try {
+    client.submitJoin("FIRST", "Alice");
+    const first = client.latestSocket();
+    first.handlers.open?.();
+    send(first, asHost({ phase: "finished", results: [result(1, "alice", "Alice", "correct")] }));
+    first.handlers.close?.();
+    client.submitJoin("SECOND", "Bob");
+    const second = client.latestSocket();
+    second.handlers.open?.();
+    client.click("copy-results");
+    send(second, asHost());
+    resolveWrite();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(client.textOf("export-result"), "");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("コピーの完了が別の部屋への切り替え後に届いても、案内を出さない（#869）", async () => {
   let resolveWrite;
   const client = startClient({
