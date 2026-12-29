@@ -134,7 +134,10 @@ longer changes who a person is. The full contract is in
   with that code, or a different room instance, e.g. after a server restart), `resume_expired` or
   `invalid_token`. The page discards the token, shows the reason and does not
   reconnect automatically. It offers joining as a new participant, except on
-  `room_gone`, where it asks for a new invite or a new room (#977).
+  `room_gone`, where it asks for a new invite or a new room (#977). If the
+  participant has departed and the session is finished, the answer is
+  `session_finished` instead of `resume_expired`, and the page says the room
+  has ended (#983).
 - A display name alone never restores a participant.
 - The browser client's reconnect strategy (see `client_js.gleam`) retries a
   fixed, small number of times after an unexpected close, sending `resume`
@@ -306,14 +309,14 @@ may vary for the same code.
 | `not_accepting` | A `buzz` arrived while the phase is `waiting` (#768). |
 | `forbidden` | The sender's role cannot do that (#768): a player or display sent a host command, a display buzzed, or the host buzzed. |
 | `invalid_phase` | A host command is not possible in the current phase, e.g. `open` while already open, `close` after the first buzz (#768). |
-| `session_finished` | The host ended the session (#768). Joining, buzzing and host commands are rejected; a resume still works so the results stay visible. |
+| `session_finished` | The host ended the session (#768). Joining, buzzing and host commands are rejected; a resume of a participant still on the list works so the results stay visible, while a departed participant's resume is answered with this code (#983). |
 | `session_full` | `next_question` beyond the 200-question limit (#768), or a judgment beyond the 1000-judgment limit (#769). |
 | `invalid_target` | `transfer_host` named someone who is not a connected player (#768); a judgment named someone who is not the current answerer; `correct_result` named a result that does not exist (#769). |
 | `excluded` | A `buzz` from a participant who answered the current question incorrectly (#769). |
 | `unchanged` | `correct_result` asked for the judgment the result already has (#769). Nothing changed. |
 | `displays_full` | A `watch` for a room that already has 8 displays (#768). |
 | `room_gone` | A `resume` named a room code with no room, or a room instance that no longer exists (the room ended or the server restarted) (#766, #767). Check for a new invite or create a new room (#977). |
-| `resume_expired` | A `resume` named a participant who left or whose grace period expired (#766). Join as a new participant. |
+| `resume_expired` | A `resume` named a participant who left or whose grace period expired while the session was not finished (#766, #983). Join as a new participant. |
 | `invalid_token` | A `resume` carried a token this room never issued, or a malformed token/instance (#766). Join as a new participant. |
 | `session_replaced` | The same participant resumed on another connection; this one is closed (#766). The client must not reconnect automatically. |
 | `binary_frame` | The connection sent a binary WebSocket frame. Only text frames carry protocol meaning. The connection stays open. Binary frames count toward the message rate, and the checks run in this order: `frame_too_large` (over 2048 bytes, closes the connection), then `rate_limited`, then `binary_frame`. |

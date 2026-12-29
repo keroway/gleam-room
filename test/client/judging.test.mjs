@@ -989,7 +989,7 @@ function assertRetained(client, { csv, text }) {
   assert.equal(client.node("results-text").value, text);
 }
 
-test("終了結果は切断中も、部屋がなくなって復帰に失敗した後も書き出せる（#821）", () => {
+for (const code of ["room_gone", "session_finished"]) test(`終了結果は切断中も、復帰が ${code} で失敗した後も書き出せる（#821, #983）`, () => {
   let copied = null;
   let resultsEl = null;
   const client = startClient({
@@ -1007,8 +1007,9 @@ test("終了結果は切断中も、部屋がなくなって復帰に失敗し�
     client.runTimers();
     const next = client.latestSocket();
     next.handlers.open?.();
-    send(next, error("room_gone"));
-    assert.equal(client.connectionState(), "resume-failed");
+    send(next, error(code));
+    assert.equal(client.connectionState(), code === "room_gone" ? "resume-failed" : "disconnected");
+    assert.doesNotMatch(client.textOf("status"), /参加できます/);
     assertRetained(client, kept);
     client.click("copy-results");
     assert.equal(copied, kept.text);

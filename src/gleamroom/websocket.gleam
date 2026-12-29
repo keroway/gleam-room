@@ -824,8 +824,9 @@ fn attached(
 }
 
 /// Maps a `room.ResumeRejectReason` to the `code`/`message` pair sent to the
-/// client (#766). Every reason but `RoomGone` leads the client to offer joining
-/// as a new participant; `RoomGone` points to a new invite or a new room (#977).
+/// client (#766). `ResumeExpired` and `InvalidToken` lead the client to offer
+/// joining as a new participant; `RoomGone` points to a new invite or a new room
+/// (#977), and a finished session to a new room (#983).
 pub fn resume_reject_code_and_message(
   reason: room.ResumeRejectReason,
 ) -> #(String, String) {
@@ -838,6 +839,7 @@ pub fn resume_reject_code_and_message(
       "resume_expired",
       "You were away too long and have left the room. Join as a new participant.",
     )
+    room.ResumeSessionFinished -> session_finished_error
     room.InvalidToken -> #(
       protocol.invalid_token_error.code,
       protocol.invalid_token_error.message,

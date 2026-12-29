@@ -301,7 +301,10 @@ Server side, per participant: `Connected(generation)` or
    form (#977).
    `session_finished` answers a *join* after `EndSession`; a resume of a
    participant still on the list is accepted, so a phone that blinks after
-   the end can see (and later export) the results (#768).
+   the end can see (and later export) the results (#768). A resume of a
+   departed participant (grace expired or left) after the end also answers
+   `session_finished`, not `resume_expired`, because a new join would be
+   rejected (#983).
 
 As implemented in #766:
 
