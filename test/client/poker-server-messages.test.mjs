@@ -1145,6 +1145,25 @@ test("Voting中にjoinしたclientのvotesは常に空(has_votedのみが真)", 
   }
 });
 
+test("voting の state に票が含まれていても、結果欄にもログにも値を出さない（#986）", () => {
+  const participants = [{ participant_id: "p1", display_name: "Alice", has_voted: true }];
+  for (const votes of [
+    [{ participant_id: "p1", display_name: "Alice", value: "secret-8" }],
+    [{ participant_id: "p1", display_name: "Alice", value: "secret-8" }, null],
+  ]) {
+    const client = startClient(POKER_MODULE);
+    try {
+      joinAndConnect(client, participants, "voting", votes);
+
+      assert.deepEqual(client.childTextContents("votes"), []);
+      assert.ok(client.logs.some((line) => line.includes("state message")));
+      assert.ok(!client.logs.some((line) => line.includes("secret-8")));
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("拒否以外のサーバー error はログに残るが接続は維持される", () => {
   const client = startClient(POKER_MODULE);
   try {

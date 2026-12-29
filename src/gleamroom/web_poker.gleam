@@ -453,7 +453,9 @@ pub fn poker_html() -> String {
           // round_id の省略は旧形式として受理し、数値以外は不正とする（#985）。
           (message.round_id !== undefined && typeof message.round_id !== \"number\")
         ) {
-          log(`state message missing expected fields: ${JSON.stringify(message)}`);
+          // 公開前の票の値をログに出さないよう、revealed 以外では votes を除く（#986）。
+          const logged = message.phase === \"revealed\" ? message : { ...message, votes: undefined };
+          log(`state message missing expected fields: ${JSON.stringify(logged)}`);
           break;
         }
         // join が成立した証拠。ここで初めて試行回数を戻す（web.gleam の #87 と同じ理由）。
@@ -468,8 +470,11 @@ pub fn poker_html() -> String {
         );
         // Revealed中にjoinした場合、他参加者が revealed イベントで受け取った
         // のと同じ投票値を state.votes から受け取る(#407)。Voting中は常に
-        // 空配列で届く。
-        votes = Array.isArray(message.votes) ? message.votes : [];
+        // 空配列で届く。矛盾して票が入っていても公開前は描画しない（#986）。
+        if (phase === \"voting\" && message.votes?.length > 0) {
+          log(`state message has votes during voting; ignored ${message.votes.length} vote(s)`);
+        }
+        votes = phase === \"revealed\" && Array.isArray(message.votes) ? message.votes : [];
         ownVote = null;
         clearVoteRollbacks();
         ownResetEchoes = 0;
