@@ -1397,7 +1397,7 @@ pub fn index_html() -> String {
     if ([COMMAND_PROBLEMS.stale_round, STALE_SYNC_FAILED].includes(noticeEl.textContent)) noticeEl.textContent = \"\";
   }
 
-  // 同じ参加者に戻れなかった理由（#766）。どれも新規参加し直せば続けられる。
+  // 同じ参加者に戻れなかった理由（#766）。次の行動の案内は handleError が足す。
   const RESUME_FAILURES = {
     room_gone: \"前回の部屋は終了しています\",
     resume_expired: \"切断から時間が経ったため、前回の参加は終了しました\",
@@ -1476,10 +1476,11 @@ pub fn index_html() -> String {
       return;
     }
     if (Object.hasOwn(RESUME_FAILURES, message.code)) {
-      endParticipation(
-        `${RESUME_FAILURES[message.code]}。「参加する」で新しい参加者として参加できます`,
-        \"resume-failed\",
-      );
+      // room_gone は元の部屋に参加し直せるとは限らない（#977）。
+      const next = message.code === \"room_gone\"
+        ? \"新しい招待を確認するか、部屋を作成してください\"
+        : \"「参加する」で新しい参加者として参加できます\";
+      endParticipation(`${RESUME_FAILURES[message.code]}。${next}`, \"resume-failed\");
       // 部屋ごと終わっているなら、新しく作る導線を出す（#767）。
       if (message.code === \"room_gone\") createForm.hidden = false;
       return;

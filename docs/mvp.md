@@ -132,8 +132,9 @@ longer changes who a person is. The full contract is in
   page treats only that reply as success and otherwise keeps its token (#810).
 - A `resume` that cannot be honored is answered with `room_gone` (no room
   with that code, or a different room instance, e.g. after a server restart), `resume_expired` or
-  `invalid_token`. The page discards the token, shows the reason and lets
-  the user join as a new participant; it does not reconnect automatically.
+  `invalid_token`. The page discards the token, shows the reason and does not
+  reconnect automatically. It offers joining as a new participant, except on
+  `room_gone`, where it asks for a new invite or a new room (#977).
 - A display name alone never restores a participant.
 - The browser client's reconnect strategy (see `client_js.gleam`) retries a
   fixed, small number of times after an unexpected close, sending `resume`
@@ -311,7 +312,7 @@ may vary for the same code.
 | `excluded` | A `buzz` from a participant who answered the current question incorrectly (#769). |
 | `unchanged` | `correct_result` asked for the judgment the result already has (#769). Nothing changed. |
 | `displays_full` | A `watch` for a room that already has 8 displays (#768). |
-| `room_gone` | A `resume` named a room code with no room, or a room instance that no longer exists (the room ended or the server restarted) (#766, #767). Join as a new participant. |
+| `room_gone` | A `resume` named a room code with no room, or a room instance that no longer exists (the room ended or the server restarted) (#766, #767). Check for a new invite or create a new room (#977). |
 | `resume_expired` | A `resume` named a participant who left or whose grace period expired (#766). Join as a new participant. |
 | `invalid_token` | A `resume` carried a token this room never issued, or a malformed token/instance (#766). Join as a new participant. |
 | `session_replaced` | The same participant resumed on another connection; this one is closed (#766). The client must not reconnect automatically. |

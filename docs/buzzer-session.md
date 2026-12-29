@@ -293,9 +293,12 @@ Server side, per participant: `Connected(generation)` or
    buzzes and judgments stay, attached to the `ParticipantId` and the display
    name snapshot (as today, #30). The token becomes invalid.
 7. **Explicit leave**: same as grace expiry, immediately.
-8. **Resume failure** reasons, all shown in the UI with a "join as new
-   participant" action: `room_gone` (unknown code or different instance,
-   e.g. after a server restart), `resume_expired`, `invalid_token`.
+8. **Resume failure** reasons, all shown in the UI: `room_gone` (unknown code
+   or different instance, e.g. after a server restart), `resume_expired`,
+   `invalid_token`. `resume_expired` and `invalid_token` come with a "join as
+   new participant" action. `room_gone` does not promise that the old code can
+   be joined: it asks for a new invite or a new room, and shows the create
+   form (#977).
    `session_finished` answers a *join* after `EndSession`; a resume of a
    participant still on the list is accepted, so a phone that blinks after
    the end can see (and later export) the results (#768).
