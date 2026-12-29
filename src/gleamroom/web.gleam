@@ -949,10 +949,10 @@ pub fn index_html() -> String {
     participantsEl.replaceChildren(
       ...[...participants.values()].map((p) => {
         const li = document.createElement(\"li\");
-        // 切断中（猶予内）の参加者は、戻ってくるまで印を付けて残す（#766）。
-        const role = p.role === \"host\" ? \"（司会）\" : \"\";
-        const away = p.connected === false ? \"（切断中）\" : \"\";
-        li.textContent = `${participantLabel(p)}${role}${away}`;
+        // 全行の末尾に役割と状態を付け、名前の末尾が何でも読み違えないようにする（#980）。
+        const role = p.role === \"host\" ? \"司会\" : \"参加者\";
+        const state = p.connected === false ? \"切断中\" : \"接続中\"; // 猶予内は残す（#766）
+        li.textContent = `${participantLabel(p)}（${role}・${state}）`;
         return li;
       }),
     );

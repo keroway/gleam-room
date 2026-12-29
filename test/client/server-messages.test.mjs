@@ -64,7 +64,7 @@ test("participant_joined は participants に追加されログに残る", () =>
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice（参加者・接続中）"],
       "participants 要素に Alice が描画されていない",
     );
   } finally {
@@ -132,7 +132,7 @@ test("participant_left メッセージが妥当なJSONだが participant_id フ�
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice（参加者・接続中）"],
       "participant_id フィールド欠落なのに participants から削除されている",
     );
   } finally {
@@ -401,7 +401,7 @@ test("未知の message.type はエラーにせずログに残す（#440: プロ
     );
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice（参加者・接続中）"],
       "未知メッセージで既存の participants 描画が壊れている",
     );
   } finally {
@@ -467,7 +467,7 @@ test("already_joined エラーはログに残るが接続状態・participants�
     assert.equal(client.connectionState(), "connected");
     assert.deepEqual(
       client.childTextContents("participants"),
-      ["Alice"],
+      ["Alice（参加者・接続中）"],
       "already_joined で既存の participants 描画が壊れている",
     );
   } finally {
@@ -503,9 +503,10 @@ test("revision に欠番があれば適用せず sync を1回だけ要求し、�
       })),
     });
     socket.handlers.message?.(joined(4, "later"));
-    assert.deepEqual(client.childTextContents("participants"), ["x", "late", "later"]);
+    const rows = (names) => names.map((name) => `${name}（参加者・接続中）`);
+    assert.deepEqual(client.childTextContents("participants"), rows(["x", "late", "later"]));
     socket.handlers.message?.(joined(5, "next"));
-    assert.deepEqual(client.childTextContents("participants"), ["x", "late", "later", "next"]);
+    assert.deepEqual(client.childTextContents("participants"), rows(["x", "late", "later", "next"]));
   } finally {
     client.dispose();
   }

@@ -371,14 +371,14 @@ test("切断中の参加者は印付きで残り、戻ると印が消える", ()
       revision: 2,
       participant_id: "bob",
     });
-    assert.deepEqual(client.childTextContents("participants"), ["Me", "Bob（切断中）"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Me（参加者・接続中）", "Bob（参加者・切断中）"]);
     send(socket, {
       type: "participant_reconnected",
       room_instance_id: INSTANCE,
       revision: 3,
       participant_id: "bob",
     });
-    assert.deepEqual(client.childTextContents("participants"), ["Me", "Bob"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Me（参加者・接続中）", "Bob（参加者・接続中）"]);
   } finally {
     client.dispose();
   }
@@ -393,7 +393,7 @@ test("state の参加者の connected=false も印付きで描画する", () => 
     send(socket, buzzerState({
       participants: [{ participant_id: "bob", display_name: "Bob", connected: false }],
     }));
-    assert.deepEqual(client.childTextContents("participants"), ["Bob（切断中）"]);
+    assert.deepEqual(client.childTextContents("participants"), ["Bob（参加者・切断中）"]);
   } finally {
     client.dispose();
   }
