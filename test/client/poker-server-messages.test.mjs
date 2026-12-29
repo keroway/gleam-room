@@ -635,6 +635,66 @@ test("一斉通知の round_reset の round_id が数値でなければ公開結
   }
 });
 
+test("state の round_id が数値でなければ参加成立せず、Join 期限を維持する（#985）", () => {
+  for (const roundId of ["2", null]) {
+    const label = JSON.stringify(roundId);
+    const client = startClient(POKER_MODULE);
+    try {
+      client.submitJoin();
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      const before = client.timerDelays();
+      socket.handlers.message?.({ data: JSON.stringify({
+        type: "state",
+        round_id: roundId,
+        phase: "voting",
+        participants: [{ participant_id: "p1", display_name: "Alice", has_voted: true }],
+        votes: [],
+      }) });
+
+      assert.notEqual(client.connectionState(), "connected", label);
+      assert.deepEqual(client.timerDelays(), before, label);
+      assert.deepEqual(client.childTextContents("participants"), [], label);
+      assert.ok(client.logs.some((line) => line.includes("state message missing expected fields")), label);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
+test("revealed の round_id が数値でなければ表示とラウンドを変えない（#985）", () => {
+  for (const roundId of ["1", "3", null]) {
+    const label = JSON.stringify(roundId);
+    const client = startClient(POKER_MODULE);
+    try {
+      client.submitJoin();
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      const receive = (message) =>
+        socket.handlers.message?.({ data: JSON.stringify(message) });
+      receive({
+        type: "state",
+        round_id: 2,
+        phase: "voting",
+        participants: [{ participant_id: "p1", display_name: "Alice", has_voted: true }],
+        votes: [],
+      });
+      const votes = [{ participant_id: "p1", display_name: "Alice", value: "8" }];
+
+      receive({ type: "revealed", round_id: roundId, votes });
+      assert.deepEqual(client.childTextContents("votes"), [], label);
+      assert.equal(client.isDisabled("card-8"), false, label);
+      assert.ok(client.logs.some((line) => line.includes("revealed message has invalid round_id")), label);
+
+      // ラウンドが 2 のままなので、番号 2 の公開通知は受理される。
+      receive({ type: "revealed", round_id: 2, votes });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: 8"], label);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("reset の直接応答は旧番号と適用済み番号で公開結果を消さず、新しい番号は消す（#966）", () => {
   for (const roundId of [2, 3, 4]) {
     const client = startClient(POKER_MODULE);
