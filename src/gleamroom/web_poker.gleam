@@ -449,7 +449,9 @@ pub fn poker_html() -> String {
               typeof p.has_voted === \"boolean\",
           ) ||
           (message.votes !== undefined &&
-            (!Array.isArray(message.votes) || !message.votes.every(isValidVote)))
+            (!Array.isArray(message.votes) || !message.votes.every(isValidVote))) ||
+          // round_id の省略は旧形式として受理し、数値以外は不正とする（#985）。
+          (message.round_id !== undefined && typeof message.round_id !== \"number\")
         ) {
           log(`state message missing expected fields: ${JSON.stringify(message)}`);
           break;
@@ -564,6 +566,11 @@ pub fn poker_html() -> String {
         // 実行済みのまま votes 描画・ログが例外か部分適用状態で固まる（#527）。
         if (!Array.isArray(message.votes) || !message.votes.every(isValidVote)) {
           log(`revealed message missing expected fields: ${JSON.stringify(message)}`);
+          break;
+        }
+        // 文字列などの番号は新旧を判定できないので、状態を変える前に捨てる（#985）。
+        if (message.round_id !== undefined && typeof message.round_id !== \"number\") {
+          log(`revealed message has invalid round_id: ${JSON.stringify(message)}`);
           break;
         }
         // 同じ理由（#526）で revealed も自己エコーが2回届く。round には
