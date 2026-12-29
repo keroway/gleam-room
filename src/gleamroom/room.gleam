@@ -948,6 +948,9 @@ pub type ResumeRejectReason {
   RoomGone
   /// The participant left or their grace period expired.
   ResumeExpired
+  /// Like `ResumeExpired`, but the session is finished, so joining as a new
+  /// participant would be rejected too (#983).
+  ResumeSessionFinished
   /// The token was never issued by this room instance (or was dropped by
   /// `max_tracked_participants`).
   InvalidToken
@@ -1753,7 +1756,7 @@ fn resume(
         |> result.try(dict.get(state.members, _))
       {
         Error(Nil) -> Error(InvalidToken)
-        Ok(Member(departed: True, ..)) -> Error(ResumeExpired)
+        Ok(Member(departed: True, ..)) -> Error(expired_reason(state))
         Ok(member) -> Ok(#(state, member))
       }
   }
@@ -1826,7 +1829,14 @@ fn rejoin_host(
       Ok(#(state, member))
     }
     // 満員・終了済みなど。司会として戻れる場所が無い。
-    _ -> Error(ResumeExpired)
+    _ -> Error(expired_reason(state))
+  }
+}
+
+fn expired_reason(state: ActorState) -> ResumeRejectReason {
+  case state.room.phase {
+    Finished -> ResumeSessionFinished
+    _ -> ResumeExpired
   }
 }
 

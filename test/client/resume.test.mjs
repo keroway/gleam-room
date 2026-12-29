@@ -239,6 +239,24 @@ for (const code of ["room_gone", "resume_expired", "invalid_token"]) {
   });
 }
 
+test("終了済みの部屋の復帰が session_finished なら、参加を約束せず token を捨てる（#983）", () => {
+  const client = startClient({ storage: savedSession });
+  try {
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    client.node("create-form").hidden = true;
+    send(socket, { type: "error", code: "session_finished", message: "x" });
+    socket.handlers.close?.();
+    assert.equal(saved(client), null, "戻れない token が残っている");
+    assert.match(client.textOf("status"), /この部屋は終了しています/);
+    assert.doesNotMatch(client.textOf("status"), /参加できます/);
+    assert.equal(client.node("create-form").hidden, false, "作成フォームが出ていない");
+    assert.equal(client.pendingTimers(), 0, "戻れないのに再接続を予約した");
+  } finally {
+    client.dispose();
+  }
+});
+
 test("session_replaced なら再接続せず、別の画面で接続し直したことを伝える", () => {
   const client = startClient();
   try {

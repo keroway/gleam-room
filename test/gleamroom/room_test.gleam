@@ -1146,6 +1146,54 @@ pub fn grace_expiry_removes_the_participant_but_keeps_their_buzz_test() {
     == Ok(room.ResumeRejected(room.ResumeExpired))
 }
 
+/// 終了済みの部屋では新規参加も拒否されるので、猶予切れと区別する（#983）。
+pub fn resume_after_grace_in_a_finished_session_says_finished_test() {
+  let assert Ok(started) = room.start_accepting_with_grace(50)
+  let subject = started.data
+  let host = room.participant_id("host")
+  let bob = room.participant_id("bob")
+  let carol = room.participant_id("carol")
+  let host_session = process.new_subject()
+  let assert Ok(room.JoinReply(
+    room.ParticipantJoined(..),
+    snapshot,
+    option.Some(_),
+    option.Some(host_token),
+  )) = room.join_as_creator(subject, host, "Host", host_session)
+  let bob_session = process.new_subject()
+  let #(bob_token, _) = join_with_token(subject, bob, "Bob", bob_session)
+  // 部屋を止めないための、接続したままの参加者。
+  let _ = join_with_token(subject, carol, "Carol", process.new_subject())
+  let assert Ok(room.PhaseChanged(room.Finished, ..)) =
+    room.dispatch(subject, room.EndSession(host), host_session)
+
+  room.detach(subject, host, host_session)
+  room.detach(subject, bob, bob_session)
+  wait.until(
+    fn() {
+      room.get_snapshot(subject)
+      == Ok([room.Participant(carol, "Carol", True, room.Player)])
+    },
+    "猶予が切れた参加者が外れる",
+  )
+  assert room.resume_session(
+      subject,
+      bob_token,
+      option.None,
+      snapshot.instance_id,
+      process.new_subject(),
+    )
+    == Ok(room.ResumeRejected(room.ResumeSessionFinished))
+  assert room.resume_session(
+      subject,
+      "unused",
+      option.Some(host_token),
+      snapshot.instance_id,
+      process.new_subject(),
+    )
+    == Ok(room.ResumeRejected(room.ResumeSessionFinished))
+}
+
 pub fn the_room_stops_when_the_last_grace_expires_test() {
   let assert Ok(started) = room.start_accepting_with_grace(50)
   let subject = started.data

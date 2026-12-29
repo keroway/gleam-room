@@ -95,22 +95,22 @@ layer in 1.1.
 Duplicated infrastructure (not domain state machine):
 
 - The `select_monitors`-based `SessionDown` wiring in `start` (the buzzer's
-  is in `start_room`) (`room.gleam:1161-1205`, `poker.gleam:333-358`).
+  is in `start_room`) (`room.gleam:1164-1208`, `poker.gleam:333-358`).
 - Monitor bookkeeping. Poker keeps `sessions: Dict(process.Pid, List(#(String,
   process.Monitor)))` with `update_sessions` (`poker.gleam:462-516`). **Since
   #766 the buzzer diverged**: it keeps one monitor per participant
   `Attachment`, set and released by `attach`/`release_attachment`
-  (`room.gleam:1642-1673`), because a participant can now outlive and change
+  (`room.gleam:1645-1676`), because a participant can now outlive and change
   its connection.
 - Broadcasting: Poker's `broadcast_all` (`poker.gleam:519-526`) vs the
-  buzzer's `broadcast_to_attached` (`room.gleam:1871-1888`), which skips
+  buzzer's `broadcast_to_attached` (`room.gleam:1881-1898`), which skips
   participants within the resume grace (#766).
-- `SessionDown` handler (`room.gleam:1343-1375`, `poker.gleam:381-427`) and
-  `ShutdownIfEmpty` handler (`room.gleam:1376-1388`, `poker.gleam:428-439`).
+- `SessionDown` handler (`room.gleam:1346-1378`, `poker.gleam:381-427`) and
+  `ShutdownIfEmpty` handler (`room.gleam:1379-1391`, `poker.gleam:428-439`).
   The buzzer's `SessionDown` now marks the participant disconnected and
   starts a grace timer instead of removing them (#766).
 - Public `dispatch`/`shutdown_if_empty` API delegating through
-  `call.try_call` (`room.gleam:1898-2017`, `poker.gleam:590-653`).
+  `call.try_call` (`room.gleam:1908-2027`, `poker.gleam:590-653`).
 - `apply_join` validation shape: same `max_display_name_length = 64` /
   `max_participants = 64` constants and the same three-way branch
   (`room.gleam:688-751`, `poker.gleam:146-182`); `is_valid_display_name` is
@@ -208,9 +208,9 @@ Still duplicated because they read or update `ConnectionState` (whose
 
 Judgment-deferred, larger-scope duplication:
 
-- `release_room` (`websocket.gleam:1401-1416`,
+- `release_room` (`websocket.gleam:1403-1418`,
   `poker_websocket.gleam:835-853`) and the `with_existing_room`/`with_join_reply`/
-  `with_room_reply` family (`websocket.gleam:1455-1596`,
+  `with_room_reply` family (`websocket.gleam:1457-1598`,
   `poker_websocket.gleam:875-971`; poker's counterpart of
   `with_existing_room` is `with_room`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
