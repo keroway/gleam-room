@@ -1229,11 +1229,78 @@ test("Voting中にjoinしたclientのvotesは常に空(has_votedのみが真)", 
   }
 });
 
+// docs/planning-poker.md のカード値に無い文字列。
+const UNDEFINED_CARD_VALUES = ["999", "", "Coffee"];
+
+test("state の票が定義外のカード値なら参加成立せず、次の正しい state が反映される（#994）", () => {
+  for (const value of UNDEFINED_CARD_VALUES) {
+    const label = JSON.stringify(value);
+    for (const phase of ["voting", "revealed"]) {
+      const client = startClient(POKER_MODULE);
+      try {
+        client.submitJoin();
+        const socket = client.latestSocket();
+        socket.handlers.open?.();
+        const receive = (message) =>
+          socket.handlers.message?.({ data: JSON.stringify(message) });
+        const state = (voteValue) => ({
+          type: "state",
+          round_id: 1,
+          phase,
+          participants: [{ participant_id: "p1", display_name: "Alice", has_voted: true }],
+          votes: [{ participant_id: "p1", display_name: "Alice", value: voteValue }],
+        });
+
+        receive(state(value));
+        assert.notEqual(client.connectionState(), "connected", `${label} ${phase}`);
+        assert.deepEqual(client.childTextContents("participants"), [], `${label} ${phase}`);
+        assert.deepEqual(client.childTextContents("votes"), [], `${label} ${phase}`);
+
+        receive(state("5"));
+        assert.equal(client.connectionState(), "connected", `${label} ${phase}`);
+        assert.deepEqual(
+          client.childTextContents("votes"),
+          phase === "revealed" ? ["Alice: 5"] : [],
+          `${label} ${phase}`,
+        );
+      } finally {
+        client.dispose();
+      }
+    }
+  }
+});
+
+test("revealed の票が定義外のカード値ならラウンドを進めず、次の正しい通知が反映される（#994）", () => {
+  for (const value of UNDEFINED_CARD_VALUES) {
+    const label = JSON.stringify(value);
+    const client = startClient(POKER_MODULE);
+    try {
+      const socket = joinAndConnect(client, [
+        { participant_id: "p1", display_name: "Alice", has_voted: true },
+      ]);
+      const receive = (message) =>
+        socket.handlers.message?.({ data: JSON.stringify(message) });
+      const votes = (voteValue) => [{ participant_id: "p1", display_name: "Alice", value: voteValue }];
+
+      receive({ type: "revealed", round_id: 2, votes: votes(value) });
+      assert.deepEqual(client.childTextContents("votes"), [], label);
+      assert.equal(client.isDisabled("card-5"), false, label);
+
+      receive({ type: "revealed", round_id: 1, votes: votes("5") });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"], label);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("voting の state に票が含まれていても、結果欄にもログにも値を出さない（#986）", () => {
   const participants = [{ participant_id: "p1", display_name: "Alice", has_voted: true }];
   for (const votes of [
     [{ participant_id: "p1", display_name: "Alice", value: "secret-8" }],
     [{ participant_id: "p1", display_name: "Alice", value: "secret-8" }, null],
+    // 定義済みの値は state が受理され、票だけを無視する経路を通る。
+    [{ participant_id: "p1", display_name: "Alice", value: "coffee" }],
   ]) {
     const client = startClient(POKER_MODULE);
     try {
@@ -1241,7 +1308,7 @@ test("voting の state に票が含まれていても、結果欄にもログに
 
       assert.deepEqual(client.childTextContents("votes"), []);
       assert.ok(client.logs.some((line) => line.includes("state message")));
-      assert.ok(!client.logs.some((line) => line.includes("secret-8")));
+      assert.ok(!client.logs.some((line) => line.includes("secret-8") || line.includes("coffee")));
     } finally {
       client.dispose();
     }
