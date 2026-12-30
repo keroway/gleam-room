@@ -521,7 +521,14 @@ pub fn index_html() -> String {
     }
     // サーバが受け付けないコードなら招待として扱わず、通常の画面を出す
     // （部屋コード欄と作成フォームを隠したまま行き詰まらないように）。
-    return roomId !== \"\" && byteLength(roomId) <= 64 ? roomId : null;
+    return isRoomId(roomId) ? roomId : null;
+  }
+
+  // サーバが受け付ける部屋コードか（trim 後が空でなく 64 バイト以内）。
+  function isRoomId(roomId) {
+    if (typeof roomId !== \"string\") return false;
+    const trimmed = roomId.trim();
+    return trimmed !== \"\" && byteLength(trimmed) <= 64;
   }
 
   // 押下済みかどうかはサーバの buzz 一覧と、現ラウンドへの応答待ちの buzz
@@ -1081,6 +1088,12 @@ pub fn index_html() -> String {
       markOutdated();
       return;
     }
+    // 作成の応答は、招待と再接続に使える部屋コードが無ければ受理しない。参加期限を
+    // 残し、期限超過で手動の作成に戻す（作成は自動で送り直さない。#1003）。
+    if (pendingCreate !== null && !isRoomId(message.room_id)) {
+      log(`create response has no valid room_id: ${JSON.stringify(message)}`);
+      return;
+    }
     // join が成立した証拠。ここで初めて試行回数を戻す（#87）。
     clearJoinTimer();
     reconnectAttempts = 0;
@@ -1100,7 +1113,7 @@ pub fn index_html() -> String {
     // 作った部屋のコードは作成の応答でだけ届く（#767）。以後の再接続はこの
     // 部屋への resume/join になり、作成を繰り返さない。招待 URL にもしておき、
     // 再読み込みしても同じ部屋に戻れるようにする。
-    if (pendingCreate !== null && typeof message.room_id === \"string\") {
+    if (pendingCreate !== null) {
       lastJoin = { roomId: message.room_id, displayName: pendingCreate.displayName };
       enterInviteMode(message.room_id);
       try {
