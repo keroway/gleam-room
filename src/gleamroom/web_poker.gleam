@@ -422,7 +422,8 @@ pub fn poker_html() -> String {
       v !== null &&
       typeof v.participant_id === \"string\" &&
       typeof v.display_name === \"string\" &&
-      (v.value === null || typeof v.value === \"string\")
+      // 定義外の値を受理するとラウンド番号が進み、後続の正しい票が古い扱いになる（#994）。
+      (v.value === null || cards.some((card) => card.value === v.value))
     );
   }
 
