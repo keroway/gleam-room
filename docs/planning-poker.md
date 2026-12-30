@@ -181,7 +181,9 @@ new round's number. The browser ignores a `revealed` whose `round_id` is older
 than the latest one it has seen, so two rounds with identical results (for
 example, nobody voted) are still told apart (#910). It also ignores a
 `round_reset` whose `round_id` is not newer than that number, so a late or
-duplicate reset cannot clear the current round (#957).
+duplicate reset cannot clear the current round (#957). A `round_id` that is
+present but not a positive safe integer is discarded without changing state
+(#989); an omitted one is still accepted.
 
 Because of that delivery order, a vote still unanswered when another
 participant's `round_reset` arrives was handled after the reset. The browser
