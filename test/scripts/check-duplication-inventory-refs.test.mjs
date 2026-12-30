@@ -167,3 +167,13 @@ test("カンマ区切りの複数範囲を個別に検証する", () => {
   assert.equal(r.code, 1);
   assert.match(r.err, /a\.gleam:50-60 out of bounds/);
 });
+
+test("行番号でも開始-終了でもない要素はエラー(#1016)", () => {
+  for (const spec of ["1-3-99", "1-3,5-7-99", "1-", "-3", "1-3,", "1,,3"]) {
+    const r = run({ "src/a.gleam": FILE }, `- \`alpha\` は \`a.gleam:${spec}\`\n`);
+    assert.equal(r.code, 1, spec);
+    assert.match(r.err, /invalid line range/, spec);
+  }
+  const ok = run({ "src/a.gleam": FILE }, "- `alpha` は `a.gleam:1-3,1`\n");
+  assert.equal(ok.code, 0, ok.err);
+});
