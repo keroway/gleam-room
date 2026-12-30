@@ -1773,3 +1773,77 @@ pub fn ws_host_judges_the_answerer_and_everyone_sees_the_result_test() {
   tcp_close(alice)
   tcp_close(host)
 }
+
+/// 次の問題に進んでから過去の問題の判定を訂正すると、司会への応答と参加者への
+/// 通知が一致し、state は現在の問題を保ったまま訂正後の判定を返す（#1009）。
+pub fn ws_host_corrects_a_past_result_and_sync_reflects_it_test() {
+  let port = start_buzzer_server()
+  let #(host, host_buffer) = handshake(port, 50)
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let #(room_code, host_buffer) = create_and_drain(host, host_buffer, "Host")
+  send_client_message(alice, join_message(room_code, "Alice"))
+  let #(joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let alice_id = string_field(joined, "self_id")
+  let #(_, host_buffer) =
+    recv_until_type(host, host_buffer, "participant_joined")
+
+  let host_buffer = host_opens(host, host_buffer, 1)
+  send_client_message(alice, with_request_id("buzz", 1, "b1"))
+  let #(_, host_buffer) = recv_until_type(host, host_buffer, "buzz_accepted")
+  send_client_message(
+    host,
+    json.object([
+      #("type", json.string("judge_correct")),
+      #("round_id", json.int(1)),
+      #("participant_id", json.string(alice_id)),
+      #("request_id", json.string("h1")),
+    ]),
+  )
+  let #(judged, host_buffer) = recv_until_type(host, host_buffer, "reply")
+  assert string.contains(judged, "\"judgment\":\"correct\"")
+
+  send_client_message(host, reset_message(1))
+  send_client_message(
+    host,
+    json.object([
+      #("type", json.string("correct_result")),
+      #("round_id", json.int(1)),
+      #("participant_id", json.string(alice_id)),
+      #("judgment", json.string("incorrect")),
+      #("request_id", json.string("c1")),
+    ]),
+  )
+  let #(reply, _host_buffer) = recv_until_type(host, host_buffer, "reply")
+  let #(corrected, alice_buffer) =
+    recv_until_type(alice, alice_buffer, "result_corrected")
+
+  // 応答は参加者に届いた通知をそのまま包む（revision も同じ）。
+  assert reply
+    == "{\"type\":\"reply\",\"request_id\":\"c1\",\"result\":"
+    <> corrected
+    <> "}"
+  assert string.contains(
+    corrected,
+    "\"round_id\":1,\"participant_id\":\""
+      <> alice_id
+      <> "\",\"judgment\":\"incorrect\"}",
+  )
+  let assert Ok(#(_, after_revision)) =
+    string.split_once(corrected, "\"revision\":")
+  let assert Ok(#(revision, _)) = string.split_once(after_revision, ",")
+
+  send_client_message(alice, json.object([#("type", json.string("sync"))]))
+  let #(state, _alice_buffer) = recv_until_type(alice, alice_buffer, "state")
+  assert string.contains(
+    state,
+    "\"round_id\":2,\"revision\":" <> revision <> ",",
+  )
+  assert string.contains(
+    state,
+    "\"results\":[{\"round_id\":1,\"participant_id\":\""
+      <> alice_id
+      <> "\",\"display_name\":\"Alice\",\"judgment\":\"incorrect\"}]",
+  )
+  tcp_close(alice)
+  tcp_close(host)
+}
