@@ -325,6 +325,63 @@ pub fn poker_ws_join_during_revealed_receives_votes_test() {
   tcp_close(bob_socket)
 }
 
+/// Voting 中の途中参加者は、既存参加者の投票済みフラグだけを `state` で受け取り、
+/// カード値は公開まで届かない（`docs/planning-poker.md`、#1008）。
+pub fn poker_ws_join_during_voting_receives_only_has_voted_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice_socket, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice_socket, alice_buffer, "Alice")
+
+  send_client_message(
+    alice_socket,
+    json.object([#("type", json.string("vote")), #("value", json.string("5"))]),
+  )
+  let #(vote_reply, alice_buffer) =
+    recv_text_message(alice_socket, alice_buffer)
+  assert string.contains(vote_reply, "\"type\":\"vote_registered\"")
+  let #(_vote_echo, alice_buffer) =
+    recv_text_message(alice_socket, alice_buffer)
+
+  let #(bob_socket, bob_buffer) = handshake(port, 50)
+  send_client_message(
+    bob_socket,
+    json.object([
+      #("type", json.string("join")),
+      #("room_id", json.string("HEARTBEAT")),
+      #("display_name", json.string("Bob")),
+    ]),
+  )
+  let #(bob_state, bob_buffer) = recv_text_message(bob_socket, bob_buffer)
+  assert string.contains(bob_state, "\"type\":\"state\"")
+  assert string.contains(bob_state, "\"phase\":\"voting\"")
+  assert string.contains(
+    bob_state,
+    "\"display_name\":\"Alice\",\"has_voted\":true",
+  )
+  assert string.contains(
+    bob_state,
+    "\"display_name\":\"Bob\",\"has_voted\":false",
+  )
+  assert string.contains(bob_state, "\"votes\":[]")
+  assert !string.contains(bob_state, "\"value\"")
+
+  let #(_bob_joined, alice_buffer) =
+    recv_text_message(alice_socket, alice_buffer)
+  send_client_message(
+    alice_socket,
+    json.object([#("type", json.string("reveal"))]),
+  )
+  let #(_reveal_reply, _alice_buffer) =
+    recv_text_message(alice_socket, alice_buffer)
+  let #(revealed, _bob_buffer) = recv_text_message(bob_socket, bob_buffer)
+  assert string.contains(revealed, "\"type\":\"revealed\"")
+  assert string.contains(revealed, "\"display_name\":\"Alice\"")
+  assert string.contains(revealed, "\"value\":\"5\"")
+
+  tcp_close(alice_socket)
+  tcp_close(bob_socket)
+}
+
 /// poker room actor が死ぬと、接続は何も送らなくても閉じられる
 /// （`websocket_integration_test.gleam`'s `ws_closes_when_the_room_actor_dies_test`
 /// と同じ理由、#898）。再接続した join は同じコードの新しい room に入る。
