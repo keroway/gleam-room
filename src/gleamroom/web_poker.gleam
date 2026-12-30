@@ -220,6 +220,12 @@ pub fn poker_html() -> String {
     log(\"round reset\");
   }
 
+  // round_id の省略は旧形式として受理し、指定値はサーバーが送る正の安全な整数だけを
+  // 通す。小数などを採用すると後続の正しい通知を古い扱いにする（#989）。
+  function isAcceptableRoundId(roundId) {
+    return roundId === undefined || (Number.isSafeInteger(roundId) && roundId > 0);
+  }
+
   function noteRound(roundId) {
     if (typeof roundId === \"number\") currentRound = Math.max(currentRound, roundId);
   }
@@ -232,9 +238,9 @@ pub fn poker_html() -> String {
   }
 
   function isResetResult(result) {
-    // round_id の省略は旧形式として受理し、数値以外は不正な応答として扱う（#970）。
+    // 不正な round_id は不正な応答として扱う（#970, #989）。
     return !!result && ((result.type === \"round_reset\" &&
-        (result.round_id === undefined || typeof result.round_id === \"number\")) ||
+        isAcceptableRoundId(result.round_id)) ||
       (result.type === \"error\" &&
         typeof result.code === \"string\" && typeof result.message === \"string\"));
   }
@@ -450,8 +456,7 @@ pub fn poker_html() -> String {
           ) ||
           (message.votes !== undefined &&
             (!Array.isArray(message.votes) || !message.votes.every(isValidVote))) ||
-          // round_id の省略は旧形式として受理し、数値以外は不正とする（#985）。
-          (message.round_id !== undefined && typeof message.round_id !== \"number\")
+          !isAcceptableRoundId(message.round_id)
         ) {
           // 公開前の票の値をログに出さないよう、revealed 以外では votes を除く（#986）。
           const logged = message.phase === \"revealed\" ? message : { ...message, votes: undefined };
@@ -573,8 +578,8 @@ pub fn poker_html() -> String {
           log(`revealed message missing expected fields: ${JSON.stringify(message)}`);
           break;
         }
-        // 文字列などの番号は新旧を判定できないので、状態を変える前に捨てる（#985）。
-        if (message.round_id !== undefined && typeof message.round_id !== \"number\") {
+        // 不正な番号は新旧を判定できないので、状態を変える前に捨てる（#985, #989）。
+        if (!isAcceptableRoundId(message.round_id)) {
           log(`revealed message has invalid round_id: ${JSON.stringify(message)}`);
           break;
         }
@@ -637,9 +642,9 @@ pub fn poker_html() -> String {
         break;
       }
       case \"round_reset\": {
-        // round_id の省略は旧形式として受理し、数値以外は自己エコーの消費や状態変更の
-        // 前に捨てる（直接応答の isResetResult と同じ扱い。#973）。
-        if (message.round_id !== undefined && typeof message.round_id !== \"number\") {
+        // 不正な番号は自己エコーの消費や状態変更の前に捨てる
+        // （直接応答の isResetResult と同じ扱い。#973, #989）。
+        if (!isAcceptableRoundId(message.round_id)) {
           log(`round_reset message has invalid round_id: ${JSON.stringify(message)}`);
           break;
         }

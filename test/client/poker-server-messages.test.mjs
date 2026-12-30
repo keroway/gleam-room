@@ -695,6 +695,90 @@ test("revealed の round_id が数値でなければ表示とラウンドを変�
   }
 });
 
+// JSON で表せる「数値だが正の安全な整数でない」番号。
+const NON_POSITIVE_INTEGER_ROUND_IDS = [4.5, 0, -1, Number.MAX_SAFE_INTEGER + 1];
+
+test("state の round_id が正の整数でなければ参加成立せず、次の正しい state で参加できる（#989）", () => {
+  for (const roundId of NON_POSITIVE_INTEGER_ROUND_IDS) {
+    const client = startClient(POKER_MODULE);
+    try {
+      client.submitJoin();
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      const state = {
+        type: "state",
+        round_id: roundId,
+        phase: "voting",
+        participants: [{ participant_id: "p1", display_name: "Alice", has_voted: false }],
+        votes: [],
+      };
+      socket.handlers.message?.({ data: JSON.stringify(state) });
+      assert.notEqual(client.connectionState(), "connected", `${roundId}`);
+      assert.deepEqual(client.childTextContents("participants"), [], `${roundId}`);
+
+      socket.handlers.message?.({ data: JSON.stringify({ ...state, round_id: 1 }) });
+      assert.equal(client.connectionState(), "connected", `${roundId}`);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
+test("revealed・round_reset の round_id が正の整数でなければ状態を変えず、次の正しい通知を適用する（#989）", () => {
+  for (const roundId of NON_POSITIVE_INTEGER_ROUND_IDS) {
+    const client = startClient(POKER_MODULE);
+    try {
+      const socket = joinAndConnect(client, [
+        { participant_id: "p1", display_name: "Alice", has_voted: true },
+      ]);
+      const receive = (message) =>
+        socket.handlers.message?.({ data: JSON.stringify(message) });
+      const votes = (value) => [{ participant_id: "p1", display_name: "Alice", value }];
+      receive({ type: "revealed", round_id: 3, votes: votes("5") });
+
+      receive({ type: "revealed", round_id: roundId, votes: votes("8") });
+      receive({ type: "round_reset", round_id: roundId });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"], `${roundId}`);
+      assert.equal(client.isDisabled("card-8"), true, `${roundId}`);
+
+      receive({ type: "round_reset", round_id: 4 });
+      assert.deepEqual(client.childTextContents("votes"), [], `${roundId}`);
+      receive({ type: "revealed", round_id: 4, votes: votes("8") });
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: 8"], `${roundId}`);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
+test("reset の直接応答の round_id が正の整数でなければ状態と保留を残し、正しい応答を適用する（#989）", () => {
+  for (const roundId of NON_POSITIVE_INTEGER_ROUND_IDS) {
+    const client = startClient(POKER_MODULE);
+    try {
+      const socket = joinAndConnect(client, [
+        { participant_id: "p1", display_name: "Alice", has_voted: true },
+      ]);
+      socket.handlers.message?.({ data: JSON.stringify({
+        type: "revealed",
+        round_id: 3,
+        votes: [{ participant_id: "p1", display_name: "Alice", value: "5" }],
+      }) });
+      client.click("reset");
+      const sent = JSON.parse(socket.sent[socket.sent.length - 1]);
+
+      replyToLast(socket, { type: "round_reset", round_id: roundId }, sent);
+      assert.deepEqual(client.childTextContents("votes"), ["Alice: 5"], `${roundId}`);
+      assert.equal(client.isDisabled("card-8"), true, `${roundId}`);
+
+      replyToLast(socket, { type: "round_reset", round_id: 4 }, sent);
+      assert.deepEqual(client.childTextContents("votes"), [], `${roundId}`);
+      assert.equal(client.isDisabled("card-8"), false, `${roundId}`);
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("reset の直接応答は旧番号と適用済み番号で公開結果を消さず、新しい番号は消す（#966）", () => {
   for (const roundId of [2, 3, 4]) {
     const client = startClient(POKER_MODULE);
