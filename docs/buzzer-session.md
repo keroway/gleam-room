@@ -232,7 +232,7 @@ Rules:
 - Export is client-side only. Host and players can download a CSV
   (`順位,名前,得点,正解,誤答`, UTF-8 with BOM, CRLF, every cell quoted with
   `"` doubled, and a leading `'` on a value starting with `=`, `+`, `-`,
-  `@`, tab or newline so spreadsheets do not run it as a formula) or copy
+  `@` (or full-width `＝＋－＠`), tab or newline so it is not a formula) or copy
   a text summary that also lists each question's judgments. The page says
   that results are not stored on the server and disappear once everyone has
   left or the server restarts.

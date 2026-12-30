@@ -727,11 +727,11 @@ pub fn index_html() -> String {
     });
   }
 
-  // CSV の1マス（#769）。式として解釈されないよう、= + - @ タブ・改行で
+  // CSV の1マス（#769）。式として解釈されないよう、= + - @（全角も含む）・タブ・改行で
   // 始まる値の前に ' を付け、すべてを引用符で囲む（中の \" は \"\" にする）。
   function csvCell(value) {
     let text = String(value);
-    if (/^[=+\\-@\\t\\r\\n]/.test(text)) text = \"'\" + text;
+    if (/^[=+\\-@＝＋－＠\\t\\r\\n]/.test(text)) text = \"'\" + text;
     return `\"${text.replaceAll('\"', '\"\"')}\"`;
   }
 
