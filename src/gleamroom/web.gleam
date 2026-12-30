@@ -1690,7 +1690,15 @@ pub fn index_html() -> String {
       return;
     }
     clipboard.writeText(text).then(() => {
-      showExportResult(target, \"結果をコピーしました\");
+      // コピー中に訂正などで結果が変わったら、古い内容の成功表示を出さない（#993）。
+      // 参加待ちや切断で比べる結果が無いときは、成功のまま知らせる。
+      const latest = phase !== null || (!isConnected && finishedExport !== null) ? exportText() : text;
+      showExportResult(
+        target,
+        latest === text
+          ? \"結果をコピーしました\"
+          : \"コピー中に結果が変わりました。もう一度「結果をコピー」を押してください\",
+      );
     }, fallback);
   });
   transferSelect.addEventListener(\"change\", () => {
