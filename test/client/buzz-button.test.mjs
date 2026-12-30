@@ -142,8 +142,32 @@ function rejectedByNotAccepting(client) {
   const { request_id } = lastSent(socket, "buzz");
   send(socket, phaseChanged(2, "waiting", 1));
   send(socket, reply(request_id, error("not_accepting")));
-  assert.match(client.textOf("notice"), /まだ受付が始まっていません/);
+  assert.match(client.textOf("notice"), /今は受付していません/);
   return socket;
+}
+
+for (const closedFirst of [true, false]) {
+  const order = closedFirst ? "閉じた通知が先" : "拒否が先";
+  test(`問題を閉じた直後の BUZZ 拒否は終了の表示と矛盾しない（${order}、#990）`, () => {
+    const client = startClient();
+    try {
+      const socket = joinAs(client, buzzerState({ phase: "open" }));
+      client.click("buzz");
+      const { request_id } = lastSent(socket, "buzz");
+      const closed = { ...phaseChanged(2, "waiting", 1), closed: true };
+      const rejected = reply(request_id, error("not_accepting"));
+      for (const message of closedFirst ? [closed, rejected] : [rejected, closed]) {
+        send(socket, message);
+      }
+      assert.match(client.textOf("phase"), /この問題は終わりました/);
+      assert.equal(client.textOf("notice"), "今は受付していません");
+      send(socket, roundReset(3, 2));
+      send(socket, phaseChanged(4, "open", 2));
+      assert.equal(client.textOf("notice"), "");
+    } finally {
+      client.dispose();
+    }
+  });
 }
 
 test("同じ問題の受付が再開したら受付前の案内を消す（#846）", () => {
@@ -163,7 +187,7 @@ test("次の問題の受付が始まるまでは受付前の案内を残し、�
   try {
     const socket = rejectedByNotAccepting(client);
     send(socket, roundReset(3, 2));
-    assert.match(client.textOf("notice"), /まだ受付が始まっていません/);
+    assert.match(client.textOf("notice"), /今は受付していません/);
     send(socket, phaseChanged(4, "open", 2));
     assert.equal(client.textOf("notice"), "");
     assert.equal(client.isDisabled("buzz"), false);

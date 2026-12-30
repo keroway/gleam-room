@@ -571,7 +571,7 @@ test("操作が通らなかった理由を画面に出し、接続は続ける",
     const socket = joinAs(client, asPlayer());
     client.click("buzz");
     send(socket, reply(lastSent(socket, "buzz").request_id, error("not_accepting")));
-    assert.match(client.textOf("notice"), /まだ受付が始まっていません/);
+    assert.match(client.textOf("notice"), /今は受付していません/);
     assert.equal(client.connectionState(), "connected");
   } finally {
     client.dispose();
