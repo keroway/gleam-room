@@ -75,6 +75,36 @@ test("部屋を作ると create を送り、部屋コードと token を保存�
   }
 });
 
+for (const [label, roomId] of [
+  ["省略", undefined],
+  ["空文字", ""],
+  ["空白だけ", "  "],
+]) {
+  test(`作成の応答の部屋コードが${label}なら成功にせず、期限後に手動の作成へ戻る（#1003）`, () => {
+    const client = startClient();
+    try {
+      client.submitCreate("Host");
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      send(socket, {
+        ...buzzerState({ selfId: "me" }),
+        resume_token: RESUME_TOKEN,
+        room_id: roomId,
+        host_token: HOST_TOKEN,
+      });
+      assert.notEqual(client.connectionState(), "connected");
+      assert.equal(saved(client), null);
+      client.runTimers();
+      assert.match(client.textOf("status"), /部屋を作れませんでした/);
+      assert.equal(client.isDisabled("create"), false);
+      assert.equal(client.pendingTimers(), 0, "作成を自動で送り直そうとしている");
+      assert.equal(client.sockets.length, 1);
+    } finally {
+      client.dispose();
+    }
+  });
+}
+
 test("招待 URL・QR・ログに token が出ない", () => {
   const client = startClient();
   try {
