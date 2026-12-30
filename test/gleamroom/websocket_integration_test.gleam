@@ -1596,6 +1596,90 @@ pub fn ws_host_resumes_with_the_host_token_test() {
   tcp_close(again)
 }
 
+/// 司会を移譲すると全員に host_transferred が届き、新しい司会の token は
+/// その接続の host_assigned だけに載る（#768、#1007）。
+pub fn ws_host_transfer_sends_the_new_token_to_the_new_host_only_test() {
+  let port = start_buzzer_server()
+  let #(host, host_buffer) = handshake(port, 50)
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let #(bob, bob_buffer) = handshake(port, 50)
+
+  send_client_message(host, create_message("Host"))
+  let #(created, host_buffer) = recv_text_message(host, host_buffer)
+  let room_code = string_field(created, "room_id")
+  let host_id = string_field(created, "self_id")
+  let old_token = string_field(created, "host_token")
+
+  send_client_message(alice, join_message(room_code, "Alice"))
+  let #(alice_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let alice_id = string_field(alice_joined, "self_id")
+  send_client_message(bob, join_message(room_code, "Bob"))
+  let #(_, bob_buffer) = recv_text_message(bob, bob_buffer)
+
+  send_client_message(
+    host,
+    json.object([
+      #("type", json.string("transfer_host")),
+      #("participant_id", json.string(alice_id)),
+    ]),
+  )
+  // 移譲が actor で処理されたことを確かめてから、各接続の sync を送る。
+  // sync の応答より前に、その接続あての通知はすべて届く。
+  let #(before_reply, host_buffer) =
+    recv_through_type(host, host_buffer, "host_transferred")
+
+  let sync = json.object([#("type", json.string("sync"))])
+  send_client_message(alice, sync)
+  let #(alice_frames, _) = recv_through_type(alice, alice_buffer, "state")
+  send_client_message(host, sync)
+  let #(after_reply, _) = recv_through_type(host, host_buffer, "state")
+  let host_frames = list.append(before_reply, after_reply)
+  send_client_message(bob, sync)
+  let #(bob_frames, _) = recv_through_type(bob, bob_buffer, "state")
+
+  list.each([host_frames, alice_frames, bob_frames], fn(frames) {
+    // 司会には直接応答と配信の両方で同じ変更が届く（同じ revision）。
+    let assert [transferred, ..duplicates] =
+      list.filter(frames, has_type(_, "host_transferred"))
+    assert list.all(duplicates, fn(frame) { frame == transferred })
+    assert string_field(transferred, "from") == host_id
+    assert string_field(transferred, "to") == alice_id
+  })
+
+  let assert [assigned] =
+    list.filter(alice_frames, has_type(_, "host_assigned"))
+  let new_token = string_field(assigned, "host_token")
+  assert new_token != old_token
+
+  list.each(list.append(host_frames, bob_frames), fn(frame) {
+    assert !has_type(frame, "host_assigned")
+    assert !string.contains(frame, new_token)
+  })
+  tcp_close(bob)
+  tcp_close(alice)
+  tcp_close(host)
+}
+
+fn has_type(text: String, message_type: String) -> Bool {
+  string.contains(text, "\"type\":\"" <> message_type <> "\"")
+}
+
+/// `type` の通知が届くまで読み進め、それを含む全フレームを届いた順で返す。
+fn recv_through_type(
+  socket: TcpSocket,
+  buffer: BitArray,
+  message_type: String,
+) -> #(List(String), BitArray) {
+  let #(text, buffer) = recv_text_message(socket, buffer)
+  case has_type(text, message_type) {
+    True -> #([text], buffer)
+    False -> {
+      let #(rest, buffer) = recv_through_type(socket, buffer, message_type)
+      #([text, ..rest], buffer)
+    }
+  }
+}
+
 /// 終了後に参加者が退出しても、取り直した state の final_players に残る（#843）。
 pub fn ws_finished_state_keeps_the_final_players_after_a_leave_test() {
   let port = start_buzzer_server()
