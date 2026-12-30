@@ -76,46 +76,50 @@ pub fn host_and_three_clients_scenario_test() {
   assert room.dispatch(room_subject, room.Buzz(bob, 1), bob_session)
     == Ok(room.BuzzRejected(bob, room.NotAccepting))
 
+  // A venue display (#768) watches the room; it receives every change but is
+  // not a participant and does not advance the revision.
+  let display_session = process.new_subject()
+  let assert Ok(room.Watching(_)) = room.watch(room_subject, display_session)
+
   // 3. The host opens. Every accepted change carries the next revision.
   assert room.dispatch(room_subject, room.OpenAcceptance(host, 1), host_session)
     == Ok(room.PhaseChanged(room.Open, 1, 5))
-  assert process.receive(alice_session, 100)
-    == Ok(room.PhaseChanged(room.Open, 1, 5))
-  drain(host_session)
-  drain(bob_session)
-  drain(carol_session)
+  let everyone = [
+    host_session,
+    display_session,
+    alice_session,
+    bob_session,
+    carol_session,
+  ]
+  assert_received(everyone, room.PhaseChanged(room.Open, 1, 5))
 
-  // 4 & 5. Clients buzz in the accepted order B, A, C; all clients observe
-  // the identical ordering. The first buzz locks the question.
+  // 4 & 5. Clients buzz in the accepted order B, A, C; the host, the display
+  // and every client (the buzzer included) receive the identical ordering.
+  // The first buzz locks the question.
+  let bob_buzz = room.BuzzAccepted(bob, "Bob", 1, 1, room.Locked, 6)
   assert room.dispatch(room_subject, room.Buzz(bob, 1), bob_session)
-    == Ok(room.BuzzAccepted(bob, "Bob", 1, 1, room.Locked, 6))
-  assert process.receive(alice_session, 100)
-    == Ok(room.BuzzAccepted(bob, "Bob", 1, 1, room.Locked, 6))
-  assert process.receive(carol_session, 100)
-    == Ok(room.BuzzAccepted(bob, "Bob", 1, 1, room.Locked, 6))
-  let _ = process.receive(bob_session, 100)
+    == Ok(bob_buzz)
+  assert_received(everyone, bob_buzz)
 
+  let alice_buzz = room.BuzzAccepted(alice, "Alice", 2, 1, room.Locked, 7)
   assert room.dispatch(room_subject, room.Buzz(alice, 1), alice_session)
-    == Ok(room.BuzzAccepted(alice, "Alice", 2, 1, room.Locked, 7))
-  assert process.receive(bob_session, 100)
-    == Ok(room.BuzzAccepted(alice, "Alice", 2, 1, room.Locked, 7))
-  let _ = process.receive(carol_session, 100)
-  let _ = process.receive(alice_session, 100)
+    == Ok(alice_buzz)
+  assert_received(everyone, alice_buzz)
 
+  let carol_buzz = room.BuzzAccepted(carol, "Carol", 3, 1, room.Locked, 8)
   assert room.dispatch(room_subject, room.Buzz(carol, 1), carol_session)
-    == Ok(room.BuzzAccepted(carol, "Carol", 3, 1, room.Locked, 8))
-  let _ = process.receive(alice_session, 100)
-  let _ = process.receive(bob_session, 100)
-  let _ = process.receive(carol_session, 100)
+    == Ok(carol_buzz)
+  assert_received(everyone, carol_buzz)
 
   let expected_order = [
     room.BuzzResult(bob, "Bob", 1),
     room.BuzzResult(alice, "Alice", 2),
     room.BuzzResult(carol, "Carol", 3),
   ]
-  let assert Ok(room.Snapshot(buzzes:, phase: room.Locked, ..)) =
+  let assert Ok(room.Snapshot(buzzes:, answerer:, phase: room.Locked, ..)) =
     room.get_state(room_subject)
   assert buzzes == expected_order
+  assert answerer == option.Some(bob)
 
   // 6. A second buzz from B does not alter or duplicate the ordering, and a
   // player cannot run the host's commands.
