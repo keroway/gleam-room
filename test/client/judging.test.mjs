@@ -683,6 +683,10 @@ test("CSV は画面と同じ順位で、式に見える名前・引用符・日�
           participant("b", "-1+2"),
           participant("c", "@cmd"),
           participant("d", "さくら, \"桜\""),
+          participant("e", "＝1+2"),
+          participant("f", "＋1"),
+          participant("g", "－1"),
+          participant("h", "＠cmd"),
         ],
         results: [result(1, "d", "さくら, \"桜\"", "correct"), result(2, "a", "=HYPERLINK(\"x\")", "incorrect")],
       }),
@@ -693,15 +697,28 @@ test("CSV は画面と同じ順位で、式に見える名前・引用符・日�
     assert.deepEqual(lines, [
       '"順位","名前","得点","正解","誤答"',
       '"1","さくら, ""桜""","1","1","0"',
+      '"2","\'－1","0","0","0"',
       '"2","\'-1+2","0","0","0"',
       '"2","\'@cmd","0","0","0"',
+      '"2","\'＠cmd","0","0","0"',
+      '"2","\'＋1","0","0","0"',
+      '"2","\'＝1+2","0","0","0"',
       '"2","\'=HYPERLINK(""x"")","0","0","1"',
       "",
     ]);
     // 画面の順位と CSV の順位が一致する。
     assert.deepEqual(
       client.childTextContents("ranking"),
-      ["1位 さくら, \"桜\" 1点", "2位 -1+2 0点", "2位 @cmd 0点", "2位 =HYPERLINK(\"x\") 0点"],
+      [
+        "1位 さくら, \"桜\" 1点",
+        "2位 －1 0点",
+        "2位 -1+2 0点",
+        "2位 @cmd 0点",
+        "2位 ＠cmd 0点",
+        "2位 ＋1 0点",
+        "2位 ＝1+2 0点",
+        "2位 =HYPERLINK(\"x\") 0点",
+      ],
     );
   } finally {
     client.dispose();
