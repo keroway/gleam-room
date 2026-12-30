@@ -807,6 +807,57 @@ test("別の部屋への参加待ちに前の結果をコピーしても、移�
   }
 });
 
+for (const [title, corrected, expected] of [
+  ["判定が訂正されたら、再コピーを案内する", true, /結果が変わりました/],
+  ["本文が同じなら、成功と案内する", false, /結果をコピーしました/],
+]) test(`コピーの完了前に${title}（#993）`, async () => {
+  let resolveWrite;
+  let written;
+  const client = startClient({
+    clipboard: {
+      writeText: (text) => {
+        written = text;
+        return new Promise((resolve) => {
+          resolveWrite = resolve;
+        });
+      },
+    },
+  });
+  try {
+    const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "incorrect")] }));
+    client.click("copy-results");
+    if (corrected) send(socket, resultCorrected(2, 1, "alice", "correct"));
+    resolveWrite();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(client.node("results-text").value === written, !corrected);
+    assert.match(client.textOf("export-result"), expected);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("コピーの完了前に切断しても、結果の変化とは扱わない（#993）", async () => {
+  let resolveWrite;
+  const client = startClient({
+    clipboard: {
+      writeText: () =>
+        new Promise((resolve) => {
+          resolveWrite = resolve;
+        }),
+    },
+  });
+  try {
+    const socket = joinAs(client, asHost({ results: [result(1, "alice", "Alice", "correct")] }));
+    client.click("copy-results");
+    socket.handlers.close?.();
+    resolveWrite();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.doesNotMatch(client.textOf("export-result"), /結果が変わりました/);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("参加待ちに始めたコピーが部屋の移動後に完了しても、案内を出さない（#979）", async () => {
   let resolveWrite;
   const client = startClient({
