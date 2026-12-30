@@ -275,6 +275,11 @@ pub fn poker_html() -> String {
     const result = message.result;
     // 不正な応答で追跡情報を消すと、後続の正しい room_busy を無視してしまう（#965）。
     if (!isVoteResult(result)) return;
+    // 未知の参加者の成功応答も同じ理由で、保留を消す前に捨てる（#995）。
+    if (result.type === \"vote_registered\" && !participants.has(result.participant_id)) {
+      log(`vote registered for unknown participant: ${result.participant_id}`);
+      return;
+    }
     let pending = pendingVotes.get(message.request_id);
     const evictedVote = pending ? undefined : evictedVoteIds.get(message.request_id);
     if (evictedVote) evictedVoteIds.delete(message.request_id);
