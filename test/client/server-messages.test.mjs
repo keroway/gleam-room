@@ -673,6 +673,64 @@ test("sync が rate_limited で拒否されたら間隔を広げて取り直し�
   }
 });
 
+test("再同期の state が必須項目不足なら上限付きで取り直し、正常な state で追いつく（#1004）", () => {
+  const client = startClient();
+  try {
+    const socket = joinAndConnect(client);
+    const syncs = () => socket.sent.map((d) => JSON.parse(d)).filter((m) => m.type === "sync");
+    const gap = (revision) =>
+      socket.handlers.message?.({
+        data: JSON.stringify({ type: "participant_left", ...at(revision), participant_id: "gone" }),
+      });
+    const invalid = () => socket.handlers.message?.({ data: JSON.stringify({ type: "state" }) });
+
+    gap(3);
+    invalid();
+    assert.deepEqual(client.timerDelays(), [2000], "不正な state で再試行を予約していない");
+    client.runTimers();
+    assert.equal(syncs().length, 2);
+
+    socket.handlers.message?.({
+      data: JSON.stringify(buzzerState({
+        revision: 3,
+        participants: [{ participant_id: "x", display_name: "x" }],
+      })),
+    });
+    assert.deepEqual(client.childTextContents("participants"), ["x（参加者・接続中）"]);
+    assert.equal(client.pendingTimers(), 0);
+
+    // 上限（3回）を超えたら止め、次の欠番で再び要求する。
+    gap(5);
+    for (const delay of [2000, 8000, 32000]) {
+      invalid();
+      assert.deepEqual(client.timerDelays(), [delay]);
+      client.runTimers();
+    }
+    invalid();
+    assert.equal(client.pendingTimers(), 0, "上限を超えても再試行を続けている");
+    const sent = syncs().length;
+    gap(6);
+    assert.equal(syncs().length, sent + 1, "上限到達後の欠番で sync を送れない");
+  } finally {
+    client.dispose();
+  }
+});
+
+test("初回参加中の不正な state では参加期限を維持し、sync を送らない（#1004）", () => {
+  const client = startClient();
+  try {
+    client.submitJoin();
+    const socket = client.latestSocket();
+    socket.handlers.open?.();
+    const before = client.timerDelays();
+    socket.handlers.message?.({ data: JSON.stringify({ type: "state" }) });
+    assert.deepEqual(client.timerDelays(), before);
+    assert.ok(socket.sent.every((d) => JSON.parse(d).type !== "sync"));
+  } finally {
+    client.dispose();
+  }
+});
+
 test("sync の再試行待ちは切断で取り消す（#765）", () => {
   const client = startClient();
   try {

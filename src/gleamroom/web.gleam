@@ -1082,6 +1082,9 @@ pub fn index_html() -> String {
       !(message.closed === undefined || typeof message.closed === \"boolean\")
     ) {
       log(`state message missing expected fields: ${JSON.stringify(message)}`);
+      // 再同期の応答が不正なら拒否と同じく取り直す。待機したままだと以後の
+      // 欠番でも sync を送れない（#1004）。
+      if (syncRequested) handleSyncRejected();
       return;
     }
     if (message.protocol_version !== PROTOCOL_VERSION) {
