@@ -1206,7 +1206,12 @@ pub fn index_html() -> String {
         break;
       }
       case \"buzz_accepted\":
-        if (!hasPosition(message) || !isBuzz(message) || !Number.isInteger(message.round_id)) {
+        if (
+          !hasPosition(message) ||
+          !isBuzz(message) ||
+          !Number.isInteger(message.round_id) ||
+          !PHASES.includes(message.phase)
+        ) {
           log(`buzz_accepted message missing expected fields: ${JSON.stringify(message)}`);
           return false;
         }
@@ -1219,7 +1224,7 @@ pub fn index_html() -> String {
         // 受付中の最初の BUZZ が回答者になる（#769。サーバと同じ規則で、
         // revision の順に適用しているので取り違えない）。
         if (phase === \"open\" && message.phase === \"locked\") answererId = message.participant_id;
-        if (PHASES.includes(message.phase)) phase = message.phase;
+        phase = message.phase;
         log(`buzz accepted: ${message.participant_id} (#${message.position})`);
         break;
       case \"round_reset\":

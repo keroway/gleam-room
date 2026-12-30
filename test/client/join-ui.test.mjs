@@ -256,6 +256,7 @@ test("同じ revision の buzz_accepted が重複配信されても buzz order �
     });
     const buzzAcceptedData = JSON.stringify({
       type: "buzz_accepted",
+      phase: "locked",
       room_instance_id: "inst-1",
       revision: 2,
       round_id: 1,

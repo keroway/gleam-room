@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startClient } from "./harness.mjs";
-import { buzzerState, INSTANCE } from "./buzzer-wire.mjs";
+import { buzzAccepted, buzzerState, INSTANCE, participant } from "./buzzer-wire.mjs";
 
 // 状態を変える通知の位置（#765）。join 時の state は revision 1。
 const at = (revision) => ({ room_instance_id: INSTANCE, revision });
@@ -168,6 +168,7 @@ test("buzz_accepted はログに残り、同じ revision の再配信は無視�
     const socket = joinAndConnect(client, [{ participant_id: "p1", display_name: "Alice" }]);
     const buzz = {
       type: "buzz_accepted",
+      phase: "locked",
       ...at(2),
       round_id: 1,
       participant_id: "p1",
@@ -198,6 +199,7 @@ test("buzz_accepted メッセージが妥当なJSONだが position/participant_i
     socket.handlers.message?.({
       data: JSON.stringify({
         type: "buzz_accepted",
+        phase: "locked",
         ...at(2),
         round_id: 1,
         participant_id: "p1",
@@ -220,6 +222,38 @@ test("buzz_accepted メッセージが妥当なJSONだが position/participant_i
   }
 });
 
+test("phase が欠落・不正な buzz_accepted は押順も revision も進めず、同じ revision の正常な通知を一度だけ適用する（#1015）", () => {
+  for (const phase of [undefined, "unknown"]) {
+    const client = startClient();
+    try {
+      client.submitJoin();
+      const socket = client.latestSocket();
+      socket.handlers.open?.();
+      socket.handlers.message?.({
+        data: JSON.stringify(
+          buzzerState({ participants: [participant("p1", "Alice")], selfId: "h1", selfRole: "host" }),
+        ),
+      });
+
+      const buzz = buzzAccepted(2);
+      socket.handlers.message?.({ data: JSON.stringify({ ...buzz, phase }) });
+      assert.ok(
+        client.logs.some((line) => line.includes("buzz_accepted message missing expected fields")),
+        "形状不正を示すログが残っていない",
+      );
+      assert.deepEqual(client.childTextContents("buzzes"), []);
+
+      socket.handlers.message?.({ data: JSON.stringify(buzz) });
+      socket.handlers.message?.({ data: JSON.stringify(buzz) });
+      assert.deepEqual(client.childTextContents("buzzes"), ["Alice"]);
+      assert.equal(client.logs.filter((line) => line.includes("buzz accepted")).length, 1);
+      assert.equal(client.isDisabled("judge-correct"), false, "回答者が設定されず判定できない");
+    } finally {
+      client.dispose();
+    }
+  }
+});
+
 test("round_reset はログに残る", () => {
   const client = startClient();
   try {
@@ -227,6 +261,7 @@ test("round_reset はログに残る", () => {
     socket.handlers.message?.({
       data: JSON.stringify({
         type: "buzz_accepted",
+        phase: "locked",
         ...at(2),
         round_id: 1,
         participant_id: "p1",
@@ -257,6 +292,7 @@ test("同じ revision の round_reset が直接応答と配信で2回届いて�
     socket.handlers.message?.({
       data: JSON.stringify({
         type: "buzz_accepted",
+        phase: "locked",
         ...at(2),
         round_id: 1,
         participant_id: "p1",
