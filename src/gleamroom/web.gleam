@@ -1367,7 +1367,7 @@ pub fn index_html() -> String {
 
   // 操作が通らなかった理由（#768）。接続は続く。
   const COMMAND_PROBLEMS = {
-    not_accepting: \"まだ受付が始まっていません\",
+    not_accepting: \"今は受付していません\",
     forbidden: \"この操作は司会だけができます\",
     invalid_phase: \"今の段階ではその操作はできません\",
     stale_round: \"画面が古い問題のままでした。最新の状態を取得しています\",
@@ -1385,7 +1385,8 @@ pub fn index_html() -> String {
     if (noticeEl.textContent === COMMAND_PROBLEMS.round_full) noticeEl.textContent = \"\";
   }
 
-  // 受付前の拒否の案内（#846）は、受付が始まると古くなる。
+  // 受付外の拒否の案内（#846）は、受付が始まると古くなる。受付前だけでなく
+  // 司会が問題を閉じた後にも届くので、どちらでも成り立つ文言にする（#990）。
   function clearNotAcceptingNotice() {
     if (noticeEl.textContent === COMMAND_PROBLEMS.not_accepting) noticeEl.textContent = \"\";
   }
