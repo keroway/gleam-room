@@ -644,6 +644,7 @@ for (const [name, invalid] of [
   ["an error without message", { type: "error", code: "room_busy" }],
   ["a registration without participant_id", { type: "vote_registered" }],
   ["an unknown result type", { type: "unknown" }],
+  ["a registration for an unknown participant", { type: "vote_registered", participant_id: "unknown-id" }],
 ]) {
   // votes = 65 は最初の票が追跡上限から外れた場合（evictedVoteIds 側）。
   for (const votes of [64, 65]) {
