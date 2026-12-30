@@ -233,6 +233,43 @@ pub fn head_responses_have_an_empty_body_test() {
   assert poker_response.body == ""
 }
 
+/// 招待 URL と会場表示 URL は同じ `buzzer_page` を返すが、ルートの分岐は別
+/// なので、経路ごとに GET / HEAD / POST を確かめる（#999）。
+pub fn invite_and_display_urls_support_head_and_reject_post_test() {
+  let port = start_server()
+
+  assert_head_matches_get_and_post_is_rejected(port, "/r/ABC234")
+  assert_head_matches_get_and_post_is_rejected(port, "/r/ABC234/display")
+}
+
+fn assert_head_matches_get_and_post_is_rejected(
+  port: Int,
+  path: String,
+) -> Nil {
+  let assert Ok(get_response) = request_with_method(port, path, http.Get)
+  let assert Ok(head_response) = request_with_method(port, path, http.Head)
+  assert get_response.status == 200
+  assert head_response.status == get_response.status
+  assert response.get_header(head_response, "content-type")
+    == response.get_header(get_response, "content-type")
+  assert response.get_header(head_response, "referrer-policy")
+    == response.get_header(get_response, "referrer-policy")
+  assert response.get_header(head_response, "x-content-type-options")
+    == response.get_header(get_response, "x-content-type-options")
+  // 両方とも欠けていると上の一致は通るため、GET 側の存在も固定する。
+  assert response.get_header(get_response, "content-type")
+    == Ok("text/html; charset=utf-8")
+  assert response.get_header(get_response, "referrer-policy")
+    == Ok("no-referrer")
+  assert response.get_header(get_response, "x-content-type-options")
+    == Ok("nosniff")
+  assert head_response.body == ""
+
+  let assert Ok(post_response) = request_with_method(port, path, http.Post)
+  assert post_response.status == 405
+  assert response.get_header(post_response, "allow") == Ok("GET, HEAD")
+}
+
 /// `/health` の 503 本文は `call.Failure` の3バリアントすべてを区別する
 /// （#114）。`ActorDown`/`Timeout` は README とテストが既にあったが、
 /// `call.Unknown`（文字列一致で分類できなかった例外）だけが欠けていた。
