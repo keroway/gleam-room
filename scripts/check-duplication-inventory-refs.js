@@ -58,10 +58,10 @@ function findSourceFile(basename) {
 
 function parseRanges(spec) {
   // "16-27" / "56" / "98-101,135-139" -> [[16,27],[56,56],...]
-  return spec.split(",").map((part) => {
-    const [a, b] = part.split("-").map(Number);
-    return [a, b === undefined ? a : b];
-  });
+  // 各要素は単一行番号か「開始-終了」のみ。それ以外が1つでもあれば null(#1016)。
+  const parts = spec.split(",").map((part) => part.match(/^(\d+)(?:-(\d+))?$/));
+  if (parts.includes(null)) return null;
+  return parts.map(([, a, b]) => [Number(a), Number(b ?? a)]);
 }
 
 function leadingIdentifier(token) {
@@ -170,7 +170,14 @@ for (const bullet of extractBullets(doc)) {
       }
       const lines = readLines(resolved);
       const candidates = seenSymbols.filter((s) => !GENERIC_SYMBOLS.has(s));
-      for (const [start, end] of parseRanges(rangeSpec)) {
+      const ranges = parseRanges(rangeSpec);
+      if (!ranges) {
+        errors.push(
+          `invalid line range: \`${token}\` (expected N or START-END, comma separated)`
+        );
+        continue;
+      }
+      for (const [start, end] of ranges) {
         if (start < 1 || end > lines.length || start > end) {
           errors.push(
             `${resolved}:${start}-${end} out of bounds (file has ${lines.length} lines), cited in: "${bullet.trim().slice(0, 90)}..."`
