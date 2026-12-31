@@ -264,8 +264,8 @@ Poker-specific, no buzzer equivalent.
 
 **対象外（既に共有済み）** for `extract.mjs`/`harness.mjs` — already
 parameterized via `{modulePath, functionName}` and reused from both
-`reconnect.test.mjs` and `poker-reconnect.test.mjs` (`harness.mjs:25`'s
-`startClient({ modulePath, functionName })`, `POKER_MODULE` at
+`reconnect.test.mjs` and `poker-reconnect.test.mjs` (`startClient` takes
+`{ modulePath, functionName }` at `harness.mjs:30-32`, `POKER_MODULE` at
 `poker-reconnect.test.mjs:8`). This is a second existing
 precedent for how a shared boundary should look.
 
