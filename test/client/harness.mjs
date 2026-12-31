@@ -258,11 +258,19 @@ export function startClient({
     },
     /// 保留中の setTimeout をすべて発火させる（再接続待ちを進める）。
     /// 実ブラウザの相対順序に合わせ、delay の昇順（同値は登録順）で発火する。
+    /// 先に発火したコールバックが解除した後続タイマーは発火させない。
+    /// 発火中に新しく登録されたタイマーは次回の呼び出しに残す。
+    /// 戻り値は実際に発火した件数。
     runTimers() {
       const pending = [...timers].sort((a, b) => a.delay - b.delay);
-      timers = [];
-      pending.forEach(({ fn }) => fn());
-      return pending.length;
+      let fired = 0;
+      for (const timer of pending) {
+        if (!timers.includes(timer)) continue;
+        timers = timers.filter((other) => other !== timer);
+        fired += 1;
+        timer.fn();
+      }
+      return fired;
     },
     pendingTimers() {
       return timers.length;

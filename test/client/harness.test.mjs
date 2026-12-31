@@ -49,3 +49,43 @@ test("runTimers() は登録順ではなく delay の昇順で発火する", () =
     client.dispose();
   }
 });
+
+// 発火中に解除した後続タイマーが発火すると、ブラウザでは起きない挙動を
+// テストが再現してしまう（#1021）。
+test("runTimers() は先に発火したコールバックが解除したタイマーを発火させない", () => {
+  const client = startClient();
+  try {
+    const order = [];
+    const slow = globalThis.setTimeout(() => order.push("slow"), 100);
+    globalThis.setTimeout(() => {
+      order.push("fast");
+      globalThis.clearTimeout(slow);
+    }, 10);
+
+    const fired = client.runTimers();
+
+    assert.equal(fired, 1);
+    assert.deepEqual(order, ["fast"]);
+    assert.equal(client.pendingTimers(), 0);
+  } finally {
+    client.dispose();
+  }
+});
+
+test("runTimers() の発火中に登録されたタイマーは次の呼び出しに残る", () => {
+  const client = startClient();
+  try {
+    const order = [];
+    globalThis.setTimeout(() => {
+      order.push("first");
+      globalThis.setTimeout(() => order.push("next"), 0);
+    }, 10);
+
+    assert.equal(client.runTimers(), 1);
+    assert.equal(client.pendingTimers(), 1);
+    assert.equal(client.runTimers(), 1);
+    assert.deepEqual(order, ["first", "next"]);
+  } finally {
+    client.dispose();
+  }
+});
