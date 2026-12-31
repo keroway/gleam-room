@@ -524,11 +524,13 @@ pub fn index_html() -> String {
     return isRoomId(roomId) ? roomId : null;
   }
 
-  // サーバが受け付ける部屋コードか（trim 後が空でなく 64 バイト以内）。
+  // サーバが受け付ける部屋コードか（trim 後が空でなく 64 バイト以内で、
+  // 制御文字と U+2028・U+2029 を含まない）。
   function isRoomId(roomId) {
     if (typeof roomId !== \"string\") return false;
     const trimmed = roomId.trim();
-    return trimmed !== \"\" && byteLength(trimmed) <= 64;
+    return trimmed !== \"\" && byteLength(trimmed) <= 64 &&
+      !/[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]/.test(trimmed);
   }
 
   // 押下済みかどうかはサーバの buzz 一覧と、現ラウンドへの応答待ちの buzz
