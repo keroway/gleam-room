@@ -2,9 +2,11 @@ import gleam/bit_array
 import gleam/crypto
 import gleam/erlang/process
 import gleam/http/request.{type Request}
+import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import gleam/uri
+import gleamroom/wire
 import mist.{type Connection}
 
 /// アプリ（buzzer / poker）に依存しない WebSocket transport guard 群
@@ -49,6 +51,21 @@ pub fn host_part(raw: String) -> String {
         Error(Nil) -> raw
       }
   }
+}
+
+/// クライアント由来の値をログへ出す前に、制御文字と改行を `?` に置き換える
+/// （#1027）。`Host` ヘッダ値は mist / `decode_packet` のどちらも検査しないため、
+/// ESC や単独の CR、折り返しの CR LF がそのまま残る。
+pub fn sanitize_for_log(value: String) -> String {
+  value
+  |> string.to_utf_codepoints
+  |> list.map(fn(codepoint) {
+    case wire.is_control_or_line_break(codepoint) {
+      True -> "?"
+      False -> string.from_utf_codepoints([codepoint])
+    }
+  })
+  |> string.concat
 }
 
 /// `origin_allowed` の本体。`Request(Connection)` に依存しない形へ切り出した

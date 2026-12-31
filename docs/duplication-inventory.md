@@ -200,18 +200,18 @@ Still duplicated because they read or update `ConnectionState` (whose
 `ConnectionEvent`/registry types differ per app), left in place by #588:
 
 - `on_init` heartbeat subject + `send_after` scheduling
-  (`websocket.gleam:128-148`, `poker_websocket.gleam:115-138`).
-- `mark_active`/`record_message` (`websocket.gleam:256-267`,
-  `poker_websocket.gleam:227-238`).
-- `handle_heartbeat_tick` (`websocket.gleam:272-296`,
-  `poker_websocket.gleam:241-268`).
+  (`websocket.gleam:130-150`, `poker_websocket.gleam:116-139`).
+- `mark_active`/`record_message` (`websocket.gleam:258-269`,
+  `poker_websocket.gleam:228-239`).
+- `handle_heartbeat_tick` (`websocket.gleam:274-298`,
+  `poker_websocket.gleam:242-269`).
 
 Judgment-deferred, larger-scope duplication:
 
-- `release_room` (`websocket.gleam:1403-1418`,
-  `poker_websocket.gleam:835-853`) and the `with_existing_room`/`with_join_reply`/
-  `with_room_reply` family (`websocket.gleam:1457-1598`,
-  `poker_websocket.gleam:875-971`; poker's counterpart of
+- `release_room` (`websocket.gleam:1405-1420`,
+  `poker_websocket.gleam:836-854`) and the `with_existing_room`/`with_join_reply`/
+  `with_room_reply` family (`websocket.gleam:1459-1600`,
+  `poker_websocket.gleam:876-972`; poker's counterpart of
   `with_existing_room` is `with_room`) — these encode "how to talk to a room
   actor" but reference the concrete `room.Message`/`poker.Message`,
   `room.ParticipantId`/room event subject types via `ConnectionState`.

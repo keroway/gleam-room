@@ -18,7 +18,8 @@ import gleamroom/ws_guard.{
   frame_size_outcome, frame_size_outcome_for_byte_size,
   frame_too_large_code_and_message, heartbeat_outcome, message_rate_outcome,
   new_participant_id, origin_allowed, ping_outcome,
-  rate_limited_code_and_message, text_rate_outcome, without_websocket_extensions,
+  rate_limited_code_and_message, sanitize_for_log, text_rate_outcome,
+  without_websocket_extensions,
 }
 import logging
 import mist.{
@@ -104,7 +105,7 @@ pub fn upgrade_with_heartbeat_interval(
       logging.log(
         logging.Warning,
         "poker websocket upgrade rejected: origin not allowed, host="
-          <> req.host,
+          <> sanitize_for_log(req.host),
       )
       response.new(403)
       |> response.set_body(mist.Bytes(bytes_tree.new()))
