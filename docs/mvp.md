@@ -295,8 +295,8 @@ may vary for the same code.
 |---|---|
 | `invalid_message` | The payload was JSON but did not match a supported client-message shape (e.g. an unknown `type`, or a `join` missing the `room_id`/`display_name` field entirely). |
 | `malformed_json` | The payload was not valid JSON. |
-| `invalid_room_id` | A `join` request's `room_id` was empty (or all whitespace) after trimming, or exceeded 64 characters/bytes. Takes priority over `invalid_display_name` when both fields are invalid. |
-| `invalid_display_name` | A `join` or `create` request's `display_name` was empty (or all whitespace) after trimming, or exceeded 64 characters/bytes. |
+| `invalid_room_id` | A `join`, `watch` or `resume` request's `room_id` was empty (or all whitespace) after trimming, exceeded 64 characters/bytes, or contained a control character (U+0000-U+001F, U+007F-U+009F) or U+2028/U+2029. Takes priority over `invalid_display_name` when both fields are invalid. |
+| `invalid_display_name` | A `join` or `create` request's `display_name` was empty (or all whitespace) after trimming, exceeded 64 characters/bytes, or contained a control character (U+0000-U+001F, U+007F-U+009F) or U+2028/U+2029. |
 | `already_joined` | This connection sent `join`, `create` or `resume` after it had already joined a room (checked at the connection layer), or the room's domain layer rejected a `join` for a `ParticipantId` already present in its state (that domain-layer branch is a defensive one, unreachable from the current websocket layer because each connection gets a fresh `ParticipantId`). |
 | `room_not_found` | A `join` named a room code that has no room (it ended, or the code is wrong). No room is created (#767). The connection stays open. |
 | `room_full` | The room rejected a `join` because no Player place is free. The limit of 64 is one host place plus at most 63 Players. Players disconnected but still within grace keep their place. The host's place stays reserved while the host is off the participant list (they left, or their grace ran out), so a `join` can be rejected with only 63 listed (see [`buzzer-session.md`](buzzer-session.md#limits)). |

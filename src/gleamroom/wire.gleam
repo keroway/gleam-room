@@ -1,4 +1,5 @@
 import gleam/json
+import gleam/list
 import gleam/result
 import gleam/string
 
@@ -85,7 +86,7 @@ pub fn validate_display_name(
     False ->
       Error(ProtocolError(
         code: "invalid_display_name",
-        message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+        message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
       ))
   }
 }
@@ -98,16 +99,29 @@ pub fn validate_room_id(room_id: String) -> Result(RoomId, ProtocolError) {
     False ->
       Error(ProtocolError(
         code: "invalid_room_id",
-        message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+        message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
       ))
   }
 }
 
-/// Whether `value` is 1-64 characters and at most 64 UTF-8 bytes.
+/// Whether `value` is 1-64 characters, at most 64 UTF-8 bytes, and free of
+/// control characters. Room ids and display names reach the logs verbatim, so
+/// a line break would let a client forge log lines (#1025).
 pub fn is_valid_field(value: String) -> Bool {
   !string.is_empty(value)
   && string.length(value) <= max_field_length
   && string.byte_size(value) <= max_field_length
+  && !list.any(string.to_utf_codepoints(value), is_control_or_line_break)
+}
+
+/// C0 (U+0000-U+001F), DEL and C1 (U+007F-U+009F), plus the line and paragraph
+/// separators U+2028 and U+2029, which some log viewers also break lines on.
+fn is_control_or_line_break(codepoint: UtfCodepoint) -> Bool {
+  let code = string.utf_codepoint_to_int(codepoint)
+  code <= 0x1f
+  || { code >= 0x7f && code <= 0x9f }
+  || code == 0x2028
+  || code == 0x2029
 }
 
 pub fn encode_message(message: a, with to_json: fn(a) -> json.Json) -> String {

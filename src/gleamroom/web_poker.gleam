@@ -436,7 +436,7 @@ pub fn poker_html() -> String {
   const JOIN_PROBLEMS = {
     room_full: \"満員のため参加できません\",
     room_unavailable: \"サーバが混み合っているため部屋に入れません。時間をおいてもう一度お試しください\",
-    invalid_display_name: \"名前は1〜64文字で入力してください\",
+    invalid_display_name: \"名前は1〜64文字で入力してください（改行やタブなどの制御文字は使えません）\",
     invalid_room_id: \"部屋コードが正しくありません\",
   };
 

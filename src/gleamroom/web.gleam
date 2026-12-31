@@ -524,11 +524,13 @@ pub fn index_html() -> String {
     return isRoomId(roomId) ? roomId : null;
   }
 
-  // サーバが受け付ける部屋コードか（trim 後が空でなく 64 バイト以内）。
+  // サーバが受け付ける部屋コードか（trim 後が空でなく 64 バイト以内で、
+  // 制御文字と U+2028・U+2029 を含まない）。
   function isRoomId(roomId) {
     if (typeof roomId !== \"string\") return false;
     const trimmed = roomId.trim();
-    return trimmed !== \"\" && byteLength(trimmed) <= 64;
+    return trimmed !== \"\" && byteLength(trimmed) <= 64 &&
+      !/[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]/.test(trimmed);
   }
 
   // 押下済みかどうかはサーバの buzz 一覧と、現ラウンドへの応答待ちの buzz
@@ -1431,7 +1433,7 @@ pub fn index_html() -> String {
   const JOIN_PROBLEMS = {
     room_full: \"この部屋は満員です（最大64人）\",
     room_unavailable: \"サーバが混み合っているため部屋に入れません。少し待ってからもう一度お試しください\",
-    invalid_display_name: \"名前は1〜64文字で入力してください\",
+    invalid_display_name: \"名前は1〜64文字で入力してください（改行やタブなどの制御文字は使えません）\",
     invalid_room_id: \"部屋コードが正しくありません\",
   };
 
