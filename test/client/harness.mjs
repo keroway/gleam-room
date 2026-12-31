@@ -36,6 +36,8 @@ export function startClient({
   clipboard,
   execCommand,
   storageWriteFails = false,
+  // 開いたページの方式（#1020）。HTTPS で配るページは "https:"。
+  protocol = "http:",
 } = {}) {
   const knownIds = extractElementIds(modulePath, functionName);
   const nodes = new Map();
@@ -110,7 +112,7 @@ export function startClient({
       createElementNS: (_namespace, name) => makeNode(name),
       execCommand,
     },
-    location: { protocol: "http:", host, pathname },
+    location: { protocol, host, pathname },
     history: {
       replaceState(_state, _title, url) {
         historyUrls.push(url);
@@ -152,7 +154,8 @@ export function startClient({
       static OPEN = 1;
       static CLOSING = 2;
       static CLOSED = 3;
-      constructor() {
+      constructor(url) {
+        this.url = url;
         this.handlers = {};
         this.readyState = this.constructor.CONNECTING;
         this.sent = [];
