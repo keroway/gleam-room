@@ -165,15 +165,15 @@ Investigated (2026-09-17, #406):
 all of the following now live in `gleamroom/wire.gleam` and both protocol
 modules use it.
 
-- `RoomId`/`ParticipantId` types and accessors (`wire.gleam:10-30`).
-- `max_field_length = 64` and `is_valid_field` (trim, 1-64 char/byte check)
-  (`wire.gleam:59,107-111`).
-- `validate_join` (room_id-first error precedence) (`wire.gleam:61-76`,
+- `RoomId`/`ParticipantId` types and accessors (`wire.gleam:11-31`).
+- `max_field_length = 64` and `is_valid_field` (trim, 1-64 char/byte check,
+  no control characters) (`wire.gleam:60,110-115`).
+- `validate_join` (room_id-first error precedence) (`wire.gleam:62-77`,
   including the comment).
 - The `json.UnableToDecode`/error branching shape and `ProtocolError` type
-  (`wire.gleam:32-36`, `wire.gleam:38-54` for `decode_error`).
+  (`wire.gleam:33-37`, `wire.gleam:39-55` for `decode_error`).
 - The json-to-string skeleton behind `encode_server_message`, now
-  `encode_message` (`wire.gleam:113-117`).
+  `encode_message` (`wire.gleam:127-131`).
 
 This is pure string validation with no domain knowledge attached, which
 makes it the lowest-risk extraction candidate alongside the registry layer.

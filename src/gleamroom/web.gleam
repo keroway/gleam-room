@@ -1431,7 +1431,7 @@ pub fn index_html() -> String {
   const JOIN_PROBLEMS = {
     room_full: \"この部屋は満員です（最大64人）\",
     room_unavailable: \"サーバが混み合っているため部屋に入れません。少し待ってからもう一度お試しください\",
-    invalid_display_name: \"名前は1〜64文字で入力してください\",
+    invalid_display_name: \"名前は1〜64文字で入力してください（改行やタブなどの制御文字は使えません）\",
     invalid_room_id: \"部屋コードが正しくありません\",
   };
 

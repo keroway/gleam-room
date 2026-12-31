@@ -218,8 +218,8 @@ identical, and add phase-specific ones:
 |---|---|
 | `invalid_message` | The payload was JSON but did not match a supported client-message shape. |
 | `malformed_json` | The payload was not valid JSON. |
-| `invalid_room_id` | A `join` request's `room_id` was empty/whitespace-only after trimming, or exceeded 64 characters/bytes. |
-| `invalid_display_name` | A `join` request's `display_name` was empty/whitespace-only after trimming, or exceeded 64 characters/bytes. |
+| `invalid_room_id` | A `join` request's `room_id` was empty/whitespace-only after trimming, exceeded 64 characters/bytes, or contained a control character (U+0000-U+001F, U+007F-U+009F) or U+2028/U+2029. |
+| `invalid_display_name` | A `join` request's `display_name` was empty/whitespace-only after trimming, exceeded 64 characters/bytes, or contained a control character (U+0000-U+001F, U+007F-U+009F) or U+2028/U+2029. |
 | `already_joined` | This connection sent `join` after already joining, or the domain layer rejected a `join` for a `ParticipantId` already present (that domain-layer branch is a defensive one, unreachable from the current websocket layer because each connection gets a fresh `ParticipantId`). |
 | `room_full` | The room rejected a `join` because it already holds the maximum number of participants (64). |
 | `not_joined` | This connection sent `vote`, `reveal`, or `reset` before joining a room. |

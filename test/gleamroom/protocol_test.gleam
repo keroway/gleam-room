@@ -1,3 +1,4 @@
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleamroom/protocol.{
@@ -156,7 +157,7 @@ pub fn decode_join_empty_display_name_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -177,7 +178,7 @@ pub fn decode_join_empty_room_id_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -188,7 +189,7 @@ pub fn decode_join_whitespace_only_display_name_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -199,7 +200,7 @@ pub fn decode_join_whitespace_only_room_id_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -210,7 +211,7 @@ pub fn decode_join_both_fields_empty_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -240,7 +241,7 @@ pub fn decode_join_display_name_over_max_length_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -254,7 +255,7 @@ pub fn decode_join_room_id_over_max_length_test() {
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -281,8 +282,67 @@ pub fn decode_join_display_name_multibyte_within_grapheme_limit_but_over_byte_li
   assert protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
+}
+
+/// JSON escapes of characters that would break or repaint a log line (#1025):
+/// both ends of C0 and C1, DEL, and the two Unicode line separators.
+const control_escapes = [
+  "\\u0000", "\\n", "\\r", "\\t", "\\u001b", "\\u001f", "\\u007f", "\\u0085",
+  "\\u009f", "\\u2028", "\\u2029",
+]
+
+pub fn decode_rejects_control_characters_in_room_id_test() {
+  list.each(control_escapes, fn(escape) {
+    let room_id = "\"room_id\":\"AB" <> escape <> "CD\""
+    list.each(
+      [
+        "{\"type\":\"join\",\"v\":2,"
+          <> room_id
+          <> ",\"display_name\":\"Alice\"}",
+        "{\"type\":\"watch\",\"v\":2," <> room_id <> "}",
+        "{\"type\":\"resume\",\"v\":2,"
+          <> room_id
+          <> ",\"room_instance_id\":\"i1\",\"resume_token\":\"r\"}",
+      ],
+      fn(json) {
+        let assert Error(ProtocolError(code: "invalid_room_id", ..)) =
+          protocol.decode_client_message(json)
+      },
+    )
+  })
+}
+
+pub fn decode_rejects_control_characters_in_display_name_test() {
+  list.each(control_escapes, fn(escape) {
+    let display_name = "\"display_name\":\"Al" <> escape <> "ice\""
+    list.each(
+      [
+        "{\"type\":\"join\",\"v\":2,\"room_id\":\"ABCD\","
+          <> display_name
+          <> "}",
+        "{\"type\":\"create\",\"v\":2," <> display_name <> "}",
+      ],
+      fn(json) {
+        let assert Error(ProtocolError(code: "invalid_display_name", ..)) =
+          protocol.decode_client_message(json)
+      },
+    )
+  })
+}
+
+pub fn decode_join_accepts_japanese_and_emoji_test() {
+  // The family emoji is joined with U+200D, a format character that must
+  // stay accepted; U+00A0 is the first code point after the C1 range.
+  let display_name = "早押し 太郎👨‍👩‍👧\u{00a0}~"
+  let json =
+    "{\"type\":\"join\",\"v\":2,\"room_id\":\"部屋A\",\"display_name\":\""
+    <> display_name
+    <> "\"}"
+
+  assert protocol.decode_client_message(json)
+    == Ok(protocol.Join(RoomId("部屋A"), display_name))
 }
 
 pub fn decode_unknown_type_test() {

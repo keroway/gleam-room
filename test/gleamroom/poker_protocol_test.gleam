@@ -1,3 +1,4 @@
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleamroom/poker_protocol.{
@@ -86,7 +87,7 @@ pub fn decode_join_empty_room_id_test() {
   assert poker_protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -96,7 +97,7 @@ pub fn decode_join_empty_display_name_test() {
   assert poker_protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -110,7 +111,7 @@ pub fn decode_join_room_id_over_max_length_test() {
   assert poker_protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_room_id",
-      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "room_id must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
 }
 
@@ -127,8 +128,32 @@ pub fn decode_join_display_name_multibyte_within_grapheme_limit_but_over_byte_li
   assert poker_protocol.decode_client_message(json)
     == Error(ProtocolError(
       code: "invalid_display_name",
-      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace.",
+      message: "display_name must be 1-64 characters (max 64 UTF-8 bytes) after trimming whitespace, without control characters.",
     ))
+}
+
+pub fn decode_join_rejects_control_characters_test() {
+  list.each(["\\n", "\\u001b", "\\u009f", "\\u2028"], fn(escape) {
+    let assert Error(ProtocolError(code: "invalid_room_id", ..)) =
+      poker_protocol.decode_client_message(
+        "{\"type\":\"join\",\"room_id\":\"AB"
+        <> escape
+        <> "CD\",\"display_name\":\"Alice\"}",
+      )
+    let assert Error(ProtocolError(code: "invalid_display_name", ..)) =
+      poker_protocol.decode_client_message(
+        "{\"type\":\"join\",\"room_id\":\"ABCD\",\"display_name\":\"Al"
+        <> escape
+        <> "ice\"}",
+      )
+  })
+}
+
+pub fn decode_join_accepts_japanese_and_emoji_test() {
+  let json = "{\"type\":\"join\",\"room_id\":\"会議室\",\"display_name\":\"太郎👨‍👩‍👧\"}"
+
+  assert poker_protocol.decode_client_message(json)
+    == Ok(Join(RoomId("会議室"), "太郎👨‍👩‍👧"))
 }
 
 pub fn decode_vote_test() {
