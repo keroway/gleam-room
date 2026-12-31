@@ -4,6 +4,7 @@ import gleam/crypto
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/http/request.{type Request}
+import gleam/http/response
 import gleam/int
 import gleam/json
 import gleam/list
@@ -15,6 +16,7 @@ import gleamroom/registry
 import gleamroom/room
 import gleamroom/wait
 import gleamroom/websocket
+import gleamroom/ws_guard
 import gramps/websocket as ws
 import mist.{type Connection}
 
@@ -594,6 +596,38 @@ pub fn ws_rejects_origin_mismatch_test() {
   let #(header_text, _leftover) = read_response_headers(socket, <<>>)
   assert string.starts_with(header_text, "HTTP/1.1 403")
 
+  tcp_close(socket)
+}
+
+/// `Host` ヘッダの ESC と折り返し（CR LF + 空白）は、実ソケットで受けると
+/// `req.host` に残る。ログへ出す前に `sanitize_for_log` が要る根拠（#1027）。
+pub fn host_header_control_bytes_reach_req_host_test() {
+  let seen_host = process.new_subject()
+  let bound_port = process.new_subject()
+  let assert Ok(_) =
+    fn(req: Request(Connection)) {
+      process.send(seen_host, req.host)
+      response.new(403)
+      |> response.set_body(mist.Bytes(bytes_tree.new()))
+    }
+    |> mist.new
+    |> mist.port(0)
+    |> mist.after_start(fn(port, _scheme, _ip_address) {
+      process.send(bound_port, port)
+    })
+    |> mist.start
+  let assert Ok(port) = process.receive(bound_port, 1000)
+  let socket = connect_with_retry(port, 50)
+  let request = "GET /ws HTTP/1.1\r\nHost: a\u{1b}b\r\n c\r\n\r\n"
+  let assert Ok(Nil) = tcp_send(socket, bit_array.from_string(request))
+
+  let assert Ok(host) = process.receive(seen_host, 2000)
+  assert string.contains(host, "\u{1b}")
+  assert string.contains(host, "\r\n")
+  let sanitized = ws_guard.sanitize_for_log(host)
+  assert !string.contains(sanitized, "\u{1b}")
+  assert !string.contains(sanitized, "\r")
+  assert !string.contains(sanitized, "\n")
   tcp_close(socket)
 }
 

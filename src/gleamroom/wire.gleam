@@ -116,7 +116,7 @@ pub fn is_valid_field(value: String) -> Bool {
 
 /// C0 (U+0000-U+001F), DEL and C1 (U+007F-U+009F), plus the line and paragraph
 /// separators U+2028 and U+2029, which some log viewers also break lines on.
-fn is_control_or_line_break(codepoint: UtfCodepoint) -> Bool {
+pub fn is_control_or_line_break(codepoint: UtfCodepoint) -> Bool {
   let code = string.utf_codepoint_to_int(codepoint)
   code <= 0x1f
   || { code >= 0x7f && code <= 0x9f }

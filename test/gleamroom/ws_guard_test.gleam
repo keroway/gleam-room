@@ -50,6 +50,19 @@ pub fn origin_header_allowed_ipv6_test() {
   assert !ws_guard.origin_header_allowed(Ok("http://[::2]:4000"), host)
 }
 
+/// ログへ出す値の制御文字と改行は置き換え、通常の host 名は変えない（#1027）。
+pub fn sanitize_for_log_replaces_control_characters_test() {
+  assert ws_guard.sanitize_for_log("a\u{1b}[31mb") == "a?[31mb"
+  assert ws_guard.sanitize_for_log("a\r\n b") == "a?? b"
+  assert ws_guard.sanitize_for_log("a\u{2028}b") == "a?b"
+}
+
+pub fn sanitize_for_log_keeps_ordinary_hosts_test() {
+  assert ws_guard.sanitize_for_log("example.com") == "example.com"
+  assert ws_guard.sanitize_for_log("[::1]") == "[::1]"
+  assert ws_guard.sanitize_for_log("日本.example") == "日本.example"
+}
+
 /// 前回の tick 以降にクライアントから何も届いていなければタイムアウトと判定する（#35）。
 pub fn heartbeat_outcome_idle_times_out_test() {
   assert ws_guard.heartbeat_outcome(False) == ws_guard.HeartbeatTimedOut
