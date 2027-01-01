@@ -1,10 +1,12 @@
 import gleam/bit_array
 import gleam/bytes_tree
 import gleam/crypto
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/http/request.{type Request}
 import gleam/int
 import gleam/json
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleamroom
@@ -98,6 +100,72 @@ pub fn poker_ws_correlates_private_vote_replies_test() {
   assert string.contains(reply, "\"code\":\"round_already_revealed\"")
   tcp_close(socket)
   tcp_close(bob)
+}
+
+/// 公開前の投票変更は、相手には値を含まない `vote_registered` として届き、
+/// 公開時の `revealed` には最終票だけが参加者ごとに1行で載る
+/// （`docs/planning-poker.md`、#1033）。
+pub fn poker_ws_vote_change_reveals_only_latest_value_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let assert Ok(bob_id) =
+    json.parse(
+      bob_joined,
+      decode.at(["participant", "participant_id"], decode.string),
+    )
+
+  send_raw_text_frame(alice, "{\"type\":\"vote\",\"value\":\"5\"}")
+  let #(first_vote, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(_first_echo, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(first_broadcast, bob_buffer) = recv_text_message(bob, bob_buffer)
+  let assert Ok(alice_id) =
+    json.parse(first_vote, decode.at(["participant_id"], decode.string))
+  let registered =
+    "{\"type\":\"vote_registered\",\"participant_id\":\"" <> alice_id <> "\"}"
+  assert first_vote == registered
+  assert first_broadcast == registered
+
+  send_raw_text_frame(alice, "{\"type\":\"vote\",\"value\":\"8\"}")
+  let #(second_vote, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(_second_echo, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(second_broadcast, bob_buffer) = recv_text_message(bob, bob_buffer)
+  assert second_vote == registered
+  assert second_broadcast == registered
+
+  send_raw_text_frame(alice, "{\"type\":\"reveal\"}")
+  let #(alice_revealed, _) = recv_text_message(alice, alice_buffer)
+  let #(bob_revealed, _) = recv_text_message(bob, bob_buffer)
+  assert_revealed_votes(alice_revealed, alice_id, bob_id)
+  assert_revealed_votes(bob_revealed, alice_id, bob_id)
+
+  tcp_close(alice)
+  tcp_close(bob)
+}
+
+/// `revealed` が、投票者の値 "8" と未投票者の null の2行だけを持つことを確かめる。
+fn assert_revealed_votes(
+  message: String,
+  voter_id: String,
+  non_voter_id: String,
+) -> Nil {
+  let vote = {
+    use participant_id <- decode.field("participant_id", decode.string)
+    use value <- decode.field("value", decode.optional(decode.string))
+    decode.success(#(participant_id, value))
+  }
+  let assert Ok(#("revealed", votes)) =
+    json.parse(message, {
+      use kind <- decode.field("type", decode.string)
+      use votes <- decode.field("votes", decode.list(vote))
+      decode.success(#(kind, votes))
+    })
+  assert list.length(votes) == 2
+  assert list.key_filter(votes, voter_id) == [Some("8")]
+  assert list.key_filter(votes, non_voter_id) == [None]
 }
 
 /// `request_id` 付き `reset` は、送信者への直接応答だけが `vote_reply` で
