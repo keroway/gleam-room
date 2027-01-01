@@ -357,10 +357,20 @@ pub fn poker_ws_correlates_rate_limited_vote_test() {
     socket,
     "{\"type\":\"vote\",\"value\":\"8\",\"request_id\":\"limited\"}",
   )
-  let #(reply, _) = recv_text_message(socket, buffer)
+  let #(reply, buffer) = recv_text_message(socket, buffer)
   assert string.contains(reply, "\"type\":\"vote_reply\"")
   assert string.contains(reply, "\"request_id\":\"limited\"")
   assert string.contains(reply, "\"code\":\"rate_limited\"")
+  assert json.parse(reply, decode.at(["result", "value"], decode.string))
+    == Ok("8")
+
+  // `request_id` の無い旧形式は、拒否したカードをトップレベルに載せる(#1042)。
+  send_raw_text_frame(socket, "{\"type\":\"vote\",\"value\":\"13\"}")
+  let #(legacy_reply, _) = recv_text_message(socket, buffer)
+  assert string.starts_with(legacy_reply, "{\"type\":\"error\"")
+  assert string.contains(legacy_reply, "\"code\":\"rate_limited\"")
+  assert json.parse(legacy_reply, decode.at(["value"], decode.string))
+    == Ok("13")
   tcp_close(socket)
 }
 
