@@ -231,37 +231,28 @@ pub fn decode_malformed_json_test() {
     ))
 }
 
-pub fn card_round_trip_test() {
+// The expected strings are the fixed card set in docs/planning-poker.md.
+// Keep them literal: a round-trip alone misses a string changed in both
+// directions (#1030).
+pub fn card_wire_string_test() {
   let cards = [
-    poker_protocol.Zero,
-    poker_protocol.One,
-    poker_protocol.Two,
-    poker_protocol.Three,
-    Five,
-    Eight,
-    poker_protocol.Thirteen,
-    poker_protocol.TwentyOne,
-    poker_protocol.QuestionMark,
-    Coffee,
+    #(poker_protocol.Zero, "0"),
+    #(poker_protocol.One, "1"),
+    #(poker_protocol.Two, "2"),
+    #(poker_protocol.Three, "3"),
+    #(Five, "5"),
+    #(Eight, "8"),
+    #(poker_protocol.Thirteen, "13"),
+    #(poker_protocol.TwentyOne, "21"),
+    #(poker_protocol.QuestionMark, "?"),
+    #(Coffee, "coffee"),
   ]
 
-  cards
-  |> list_all(fn(card) {
-    assert poker_protocol.card_from_wire_string(
-        poker_protocol.card_to_wire_string(card),
-      )
-      == Ok(card)
+  list.each(cards, fn(pair) {
+    let #(card, wire) = pair
+    assert poker_protocol.card_to_wire_string(card) == wire
+    assert poker_protocol.card_from_wire_string(wire) == Ok(card)
   })
-}
-
-fn list_all(items: List(a), check: fn(a) -> Nil) -> Nil {
-  case items {
-    [] -> Nil
-    [first, ..rest] -> {
-      check(first)
-      list_all(rest, check)
-    }
-  }
 }
 
 pub fn encode_state_test() {
