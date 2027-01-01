@@ -202,6 +202,59 @@ pub fn poker_ws_correlates_reset_replies_test() {
   tcp_close(bob)
 }
 
+/// 公開済みのラウンドを reset した後の途中参加者には、通知と同じラウンド番号の
+/// 投票中の `state` が届き、前ラウンドの投票済みフラグも票も残らない
+/// （`docs/planning-poker.md`、#1038）。
+pub fn poker_ws_join_after_reset_receives_fresh_round_state_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+
+  send_raw_text_frame(alice, "{\"type\":\"vote\",\"value\":\"5\"}")
+  let #(_reply, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(_echo, alice_buffer) = recv_text_message(alice, alice_buffer)
+  send_raw_text_frame(alice, "{\"type\":\"reveal\"}")
+  let #(revealed, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert string.starts_with(revealed, "{\"type\":\"revealed\"")
+  let #(_echo, alice_buffer) = recv_text_message(alice, alice_buffer)
+  send_raw_text_frame(alice, "{\"type\":\"reset\"}")
+  let #(reset, _) = recv_text_message(alice, alice_buffer)
+  assert reset == "{\"type\":\"round_reset\",\"round_id\":2}"
+
+  let #(bob, bob_buffer) = handshake(port, 50)
+  send_client_message(
+    bob,
+    json.object([
+      #("type", json.string("join")),
+      #("room_id", json.string("HEARTBEAT")),
+      #("display_name", json.string("Bob")),
+    ]),
+  )
+  let #(state, _) = recv_text_message(bob, bob_buffer)
+
+  let participant = {
+    use name <- decode.field("display_name", decode.string)
+    use has_voted <- decode.field("has_voted", decode.bool)
+    decode.success(#(name, has_voted))
+  }
+  let assert Ok(#("state", 2, "voting", participants, votes)) =
+    json.parse(state, {
+      use kind <- decode.field("type", decode.string)
+      use round_id <- decode.field("round_id", decode.int)
+      use phase <- decode.field("phase", decode.string)
+      use participants <- decode.field("participants", decode.list(participant))
+      use votes <- decode.field("votes", decode.list(decode.dynamic))
+      decode.success(#(kind, round_id, phase, participants, votes))
+    })
+  assert list.length(participants) == 2
+  assert list.key_filter(participants, "Alice") == [False]
+  assert list.key_filter(participants, "Bob") == [False]
+  assert votes == []
+
+  tcp_close(alice)
+  tcp_close(bob)
+}
+
 /// 参加者の接続が切れると、残った接続には join 時に通知されたのと同じ ID の
 /// `participant_left` が届く（`docs/planning-poker.md`、#1034）。
 pub fn poker_ws_disconnect_notifies_participant_left_test() {
