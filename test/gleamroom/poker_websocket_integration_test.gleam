@@ -100,6 +100,40 @@ pub fn poker_ws_correlates_private_vote_replies_test() {
   tcp_close(bob)
 }
 
+/// `request_id` 付き `reset` は、送信者への直接応答だけが `vote_reply` で
+/// 包まれ、自己エコーと他参加者への配信は裸の `round_reset` になる
+/// （`docs/planning-poker.md`、#681、#1029）。
+pub fn poker_ws_correlates_reset_replies_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  send_raw_text_frame(
+    alice,
+    "{\"type\":\"reset\",\"request_id\":\"before-join\"}",
+  )
+  let #(reply, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert string.starts_with(
+    reply,
+    "{\"type\":\"vote_reply\",\"request_id\":\"before-join\",\"result\":{\"type\":\"error\",\"code\":\"not_joined\",",
+  )
+
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(_bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+
+  send_raw_text_frame(alice, "{\"type\":\"reset\",\"request_id\":\"r1\"}")
+  let #(reply, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert reply
+    == "{\"type\":\"vote_reply\",\"request_id\":\"r1\",\"result\":{\"type\":\"round_reset\",\"round_id\":2}}"
+  let #(echoed, _) = recv_text_message(alice, alice_buffer)
+  assert echoed == "{\"type\":\"round_reset\",\"round_id\":2}"
+  let #(broadcast, _) = recv_text_message(bob, bob_buffer)
+  assert broadcast == "{\"type\":\"round_reset\",\"round_id\":2}"
+
+  tcp_close(alice)
+  tcp_close(bob)
+}
+
 pub fn poker_ws_correlates_rate_limited_vote_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
