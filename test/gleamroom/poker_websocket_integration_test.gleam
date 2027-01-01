@@ -202,6 +202,30 @@ pub fn poker_ws_correlates_reset_replies_test() {
   tcp_close(bob)
 }
 
+/// 参加者の接続が切れると、残った接続には join 時に通知されたのと同じ ID の
+/// `participant_left` が届く（`docs/planning-poker.md`、#1034）。
+pub fn poker_ws_disconnect_notifies_participant_left_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let _bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let assert Ok(bob_id) =
+    json.parse(
+      bob_joined,
+      decode.at(["participant", "participant_id"], decode.string),
+    )
+
+  tcp_close(bob)
+
+  let #(left, _) = recv_text_message(alice, alice_buffer)
+  assert left
+    == "{\"type\":\"participant_left\",\"participant_id\":\"" <> bob_id <> "\"}"
+
+  tcp_close(alice)
+}
+
 pub fn poker_ws_correlates_rate_limited_vote_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
