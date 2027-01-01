@@ -226,6 +226,76 @@ pub fn poker_ws_disconnect_notifies_participant_left_test() {
   tcp_close(alice)
 }
 
+/// 投票者が切断して同じ名前で戻ると新しい ID の未投票の参加者になり、旧 ID と
+/// 旧票は一覧にも公開結果にも残らない（`docs/planning-poker.md`、#1037）。
+pub fn poker_ws_rejoin_gets_new_id_and_drops_old_vote_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let joined_id = decode.at(["participant", "participant_id"], decode.string)
+  let assert Ok(old_id) = json.parse(bob_joined, joined_id)
+
+  send_raw_text_frame(bob, "{\"type\":\"vote\",\"value\":\"5\"}")
+  let #(_reply, bob_buffer) = recv_text_message(bob, bob_buffer)
+  let #(_echo, _) = recv_text_message(bob, bob_buffer)
+  let #(voted, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert voted
+    == "{\"type\":\"vote_registered\",\"participant_id\":\"" <> old_id <> "\"}"
+
+  tcp_close(bob)
+  let #(left, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert left
+    == "{\"type\":\"participant_left\",\"participant_id\":\"" <> old_id <> "\"}"
+
+  let #(again, again_buffer) = handshake(port, 50)
+  send_client_message(
+    again,
+    json.object([
+      #("type", json.string("join")),
+      #("room_id", json.string("HEARTBEAT")),
+      #("display_name", json.string("Bob")),
+    ]),
+  )
+  let #(state, again_buffer) = recv_text_message(again, again_buffer)
+  let #(rejoined, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let assert Ok(new_id) = json.parse(rejoined, joined_id)
+  assert new_id != old_id
+
+  let participant = {
+    use id <- decode.field("participant_id", decode.string)
+    use name <- decode.field("display_name", decode.string)
+    use has_voted <- decode.field("has_voted", decode.bool)
+    decode.success(#(id, #(name, has_voted)))
+  }
+  let assert Ok(participants) =
+    json.parse(state, decode.at(["participants"], decode.list(participant)))
+  assert list.length(participants) == 2
+  assert list.key_filter(participants, new_id) == [#("Bob", False)]
+  assert list.key_filter(participants, old_id) == []
+
+  send_raw_text_frame(alice, "{\"type\":\"reveal\"}")
+  let #(alice_revealed, _) = recv_text_message(alice, alice_buffer)
+  let #(bob_revealed, _) = recv_text_message(again, again_buffer)
+  let vote = {
+    use id <- decode.field("participant_id", decode.string)
+    use value <- decode.field("value", decode.optional(decode.string))
+    decode.success(#(id, value))
+  }
+  let votes_decoder = decode.at(["votes"], decode.list(vote))
+  assert string.starts_with(alice_revealed, "{\"type\":\"revealed\"")
+  assert bob_revealed == alice_revealed
+  let assert Ok(votes) = json.parse(alice_revealed, votes_decoder)
+  assert list.length(votes) == 2
+  assert list.key_filter(votes, new_id) == [None]
+  assert list.key_filter(votes, old_id) == []
+
+  tcp_close(alice)
+  tcp_close(again)
+}
+
 pub fn poker_ws_correlates_rate_limited_vote_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
