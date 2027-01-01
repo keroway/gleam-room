@@ -1290,7 +1290,31 @@ pub fn poker_ws_ping_keeps_silent_connection_alive_test() {
   let #(alice, alice_buffer) = handshake(port, 50)
   let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
 
-  let _buffer = ping_n_times(alice, alice_buffer, 16)
+  send_raw_text_frame(alice, "{\"type\":\"vote\",\"value\":\"5\"}")
+  let #(voted, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let #(echoed, alice_buffer) = recv_text_message(alice, alice_buffer)
+  let assert Ok(alice_id) =
+    json.parse(voted, decode.at(["participant_id"], decode.string))
+  assert voted
+    == "{\"type\":\"vote_registered\",\"participant_id\":\""
+    <> alice_id
+    <> "\"}"
+  assert echoed == voted
+
+  let alice_buffer = ping_n_times(alice, alice_buffer, 16)
+
+  // 待機後も同じ接続で公開でき、投票した値が残っている（#1041）。
+  send_raw_text_frame(alice, "{\"type\":\"reveal\"}")
+  let #(revealed, _) = recv_text_message(alice, alice_buffer)
+  let vote = {
+    use participant_id <- decode.field("participant_id", decode.string)
+    use value <- decode.field("value", decode.optional(decode.string))
+    decode.success(#(participant_id, value))
+  }
+  assert string.starts_with(revealed, "{\"type\":\"revealed\"")
+  let assert Ok(votes) =
+    json.parse(revealed, decode.at(["votes"], decode.list(vote)))
+  assert votes == [#(alice_id, Some("5"))]
 
   tcp_close(alice)
 }
