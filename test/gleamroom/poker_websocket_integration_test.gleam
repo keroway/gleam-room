@@ -925,6 +925,60 @@ pub fn poker_ws_cleans_up_via_session_down_after_reply_timeout_test() {
   )
 }
 
+/// `room_busy` の後も接続は開いたままで、セッションだけが「未参加」に戻る
+/// （`docs/planning-poker.md` の `room_busy` 行、#1047）。
+pub fn poker_ws_treats_session_as_not_joined_after_room_busy_test() {
+  let assert Ok(registry_started) = registry.start()
+  let assert Ok(poker_registry_started) = poker_registry.start()
+  let poker_registry_subject = poker_registry_started.data
+  let assert Ok(#(port, _)) =
+    gleamroom.start_web_only_on_ephemeral_port(
+      registry_started.data,
+      poker_registry_subject,
+    )
+  let #(socket, buffer) = handshake(port, 50)
+
+  send_client_message(
+    socket,
+    json.object([
+      #("type", json.string("join")),
+      #("room_id", json.string("BUSYP1")),
+      #("display_name", json.string("Alice")),
+    ]),
+  )
+  let #(join_reply, buffer) = recv_text_message(socket, buffer)
+  assert string.contains(join_reply, "\"type\":\"state\"")
+
+  let assert Ok(room_subject) =
+    poker_registry.lookup(
+      poker_registry_subject,
+      poker_registry.room_id("BUSYP1"),
+    )
+  let assert Ok(room_pid) = process.subject_owner(room_subject)
+  suspend_process(room_pid)
+
+  send_raw_text_frame(
+    socket,
+    "{\"type\":\"vote\",\"value\":\"5\",\"request_id\":\"timed-out\"}",
+  )
+  let #(busy_reply, buffer) = recv_text_message(socket, buffer)
+  assert string.contains(busy_reply, "\"request_id\":\"timed-out\"")
+  assert string.contains(busy_reply, "\"code\":\"room_busy\"")
+
+  // room actor は停止したままなので、この応答は部屋に問い合わせずに返る。
+  send_raw_text_frame(
+    socket,
+    "{\"type\":\"vote\",\"value\":\"8\",\"request_id\":\"after-busy\"}",
+  )
+  let #(next_reply, _) = recv_text_message(socket, buffer)
+  assert string.contains(next_reply, "\"type\":\"vote_reply\"")
+  assert string.contains(next_reply, "\"request_id\":\"after-busy\"")
+  assert string.contains(next_reply, "\"code\":\"not_joined\"")
+
+  resume_process(room_pid)
+  tcp_close(socket)
+}
+
 /// join のディスパッチがタイムアウトした場合（`poker_websocket.gleam` の
 /// `with_join_reply` の `Error(Nil)` 分岐、#571）の契約を実ソケットで検証する。
 /// `websocket_integration_test.gleam`'s
