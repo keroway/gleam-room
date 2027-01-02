@@ -551,10 +551,12 @@ pub fn poker_ws_join_during_revealed_receives_votes_test() {
     alice_socket,
     json.object([#("type", json.string("vote")), #("value", json.string("5"))]),
   )
-  let #(_vote_reply, alice_buffer) =
+  let #(vote_reply, alice_buffer) =
     recv_text_message(alice_socket, alice_buffer)
   let #(_vote_echo, alice_buffer) =
     recv_text_message(alice_socket, alice_buffer)
+  let assert Ok(alice_id) =
+    json.parse(vote_reply, decode.at(["participant_id"], decode.string))
 
   send_client_message(
     alice_socket,
@@ -576,9 +578,30 @@ pub fn poker_ws_join_during_revealed_receives_votes_test() {
     ]),
   )
   let #(bob_join_reply, _bob_buffer) = recv_text_message(bob_socket, bob_buffer)
-  assert string.contains(bob_join_reply, "\"phase\":\"revealed\"")
-  assert string.contains(bob_join_reply, "\"display_name\":\"Alice\"")
-  assert string.contains(bob_join_reply, "\"value\":\"5\"")
+  // 票は参加順に参加者ごと1行で、途中参加した本人の行は未投票の null
+  // になる(#1045)。
+  let participant = {
+    use id <- decode.field("participant_id", decode.string)
+    use name <- decode.field("display_name", decode.string)
+    decode.success(#(id, name))
+  }
+  let vote = {
+    use id <- decode.field("participant_id", decode.string)
+    use value <- decode.field("value", decode.optional(decode.string))
+    decode.success(#(id, value))
+  }
+  let assert Ok(#("state", "revealed", participants, votes)) =
+    json.parse(bob_join_reply, {
+      use kind <- decode.field("type", decode.string)
+      use phase <- decode.field("phase", decode.string)
+      use participants <- decode.field("participants", decode.list(participant))
+      use votes <- decode.field("votes", decode.list(vote))
+      decode.success(#(kind, phase, participants, votes))
+    })
+  let assert [#(first_id, "Alice"), #(bob_id, "Bob")] = participants
+  assert first_id == alice_id
+  assert bob_id != alice_id
+  assert votes == [#(alice_id, Some("5")), #(bob_id, None)]
 
   tcp_close(alice_socket)
   tcp_close(bob_socket)
