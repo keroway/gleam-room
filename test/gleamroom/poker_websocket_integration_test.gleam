@@ -349,6 +349,57 @@ pub fn poker_ws_rejoin_gets_new_id_and_drops_old_vote_test() {
   tcp_close(again)
 }
 
+/// 参加済みの接続が別の部屋へ join すると `already_joined` で拒否され、元の
+/// 部屋の参加者 ID のまま投票できる（`docs/planning-poker.md`、#1046）。
+pub fn poker_ws_second_join_is_rejected_and_keeps_membership_test() {
+  let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
+  let #(alice, alice_buffer) = handshake(port, 50)
+  let alice_buffer = join_and_drain(alice, alice_buffer, "Alice")
+  let #(bob, bob_buffer) = handshake(port, 50)
+  let bob_buffer = join_and_drain(bob, bob_buffer, "Bob")
+  let #(_bob_joined, alice_buffer) = recv_text_message(alice, alice_buffer)
+
+  send_client_message(
+    alice,
+    json.object([
+      #("type", json.string("join")),
+      #("room_id", json.string("OTHER")),
+      #("display_name", json.string("Alice")),
+    ]),
+  )
+  let #(rejected, alice_buffer) = recv_text_message(alice, alice_buffer)
+  assert string.starts_with(
+    rejected,
+    "{\"type\":\"error\",\"code\":\"already_joined\",",
+  )
+
+  send_raw_text_frame(alice, "{\"type\":\"vote\",\"value\":\"5\"}")
+  let #(voted, _) = recv_text_message(alice, alice_buffer)
+  // Bob に次に届くのがこの通知であることは、拒否が Bob へ何も配信しない
+  // （Alice が退出扱いにならない）ことの確認も兼ねる。
+  let #(broadcast, bob_buffer) = recv_text_message(bob, bob_buffer)
+  assert broadcast == voted
+
+  send_raw_text_frame(bob, "{\"type\":\"reveal\"}")
+  let #(revealed, _) = recv_text_message(bob, bob_buffer)
+  let vote = {
+    use id <- decode.field("participant_id", decode.string)
+    use name <- decode.field("display_name", decode.string)
+    use value <- decode.field("value", decode.optional(decode.string))
+    decode.success(#(name, #(id, value)))
+  }
+  let assert Ok(votes) =
+    json.parse(revealed, decode.at(["votes"], decode.list(vote)))
+  let assert Ok(#(alice_id, Some("5"))) = list.key_find(votes, "Alice")
+  assert voted
+    == "{\"type\":\"vote_registered\",\"participant_id\":\""
+    <> alice_id
+    <> "\"}"
+
+  tcp_close(alice)
+  tcp_close(bob)
+}
+
 pub fn poker_ws_correlates_rate_limited_vote_test() {
   let assert Ok(#(port, _)) = gleamroom.start_on_ephemeral_port()
   let #(socket, buffer) = handshake(port, 50)
